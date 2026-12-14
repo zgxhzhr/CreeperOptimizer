@@ -5,7 +5,7 @@
 - **许可证**：MPL-2.0（Mozilla Public License 2.0）
 - **包名**：`io.github.zgxhzhr.creeperoptimizer`
 - **Mod ID**：`creeperoptimizer`
-- **当前版本**：1.1.0（尚未正式发布，仓库不提供 Release）
+- **当前版本**：1.0.0（尚未正式发布，仓库不提供 Release）
 - **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
 
 > English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of loot / player-placed containers, altars, tech machines and redstone, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (explosion radius rises each time a loot chest or hunted creature survives, resets when it is destroyed / killed) and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
@@ -190,7 +190,7 @@
 需要 **JDK 21**（`JAVA_HOME` 指向 JDK 21）。
 
 ```bash
-# 构建发布 jar -> build/libs/creeperoptimizer-1.1.0.jar
+# 构建发布 jar -> build/libs/creeperoptimizer-1.0.0.jar
 ./gradlew build
 
 # 开发环境
