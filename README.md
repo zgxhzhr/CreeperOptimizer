@@ -1,0 +1,185 @@
+# Creeper Optimizer（苦力怕优化）
+
+面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、主动爆破箱子与建筑目标、在路线被堵死时原地开洞让同伴继续推进；同伴自爆时会四散躲避，但如果正在攻击玩家就不会逃。
+
+- **许可证**：MPL-2.0（Mozilla Public License 2.0）
+- **包名**：`io.github.zgxhzhr.creeperoptimizer`
+- **Mod ID**：`creeperoptimizer`
+- **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
+
+> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, prioritised sabotage of loot / player-placed containers, altars, tech machines, redstone and configured entities, blocked-route demolition, and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
+
+## 功能
+
+### 1. 连锁引爆
+
+- 一只苦力怕被**其它苦力怕的爆炸**命中，且这次伤害**严格大于** `chain_reaction_threshold`（默认 `10.0`）时，会被瞬间引爆。
+- 触发时取消原本伤害，并在当前等级 tick 结束时调用原版爆炸逻辑（保留高压苦力怕双倍半径、药水云、统计等），所以残血苦力怕也一定会炸。
+- 同一 tick 内待引爆的苦力怕不会被爆炸击退，连锁爆炸在下一 tick 继续传播，不会在同一次爆炸迭代里嵌套修改实体列表。
+- 只有爆炸伤害（`#minecraft:is_explosion`）且直接/间接来源是另一只苦力怕时才触发；玩家、TNT、床等爆炸不会触发。
+- 伤害未超过阈值时保持原版结果（实测 5.08 点伤害不会触发）。
+
+### 2. 主动爆破方块
+
+苦力怕会周期性搜索周围的目标方块，寻路接近后点燃引信（原版 30 tick 引信）。
+
+- **优先级**：`prefer_special_containers = true`（默认）时，**战利品箱子 / 玩家放置的容器**优先于其它一切方块目标，即使容器更远；否则所有目标按距离最近选择。
+- **战利品箱子**：方块实体是 `RandomizableContainerBlockEntity` 且 `getLootTable() != null`（支持原版与模组容器）。玩家打开取走战利品后战利品表被清空，不再算战利品箱子。
+- **玩家放置的容器**：玩家放置 `container_blocks` 中的方块时记录位置（每个维度单独保存在 `data/creeperoptimizer_player_placed_containers.dat`），被玩家破坏或被爆炸摧毁时移除。**只记录安装模组之后玩家放置的容器**，不追溯存档里已有的箱子。
+- **其它方块目标**：法阵/祭坛、科技模组机器、红石元件、额外自定义方块，四类可分别开关，默认全部启用。
+- **目标失效**（被其它苦力怕炸掉、被玩家挖掉等）会自动重新搜索。
+
+**路线被阻塞时的行为**：
+
+1. 寻路到目标时允许"部分路径"：苦力怕会先走到障碍物前。
+2. 以下任一情况判定为阻塞：
+   - 完全无路可走（`createPath` 为空）；
+   - 路径走完但仍未进入引爆距离；
+   - 连续 `path_blocked_ticks`（默认 30 tick）几乎没有位移（被挡住/卡住）。
+3. `path_blocked_detonation = true`（默认）时**原地立即引爆**，炸开障碍，让后面的苦力怕能继续去炸箱子等目标；设为 `false` 则放弃当前目标，等一个搜索间隔后重试。
+
+### 3. 同伴自爆时远离（攻击玩家时例外）
+
+- 当附近（`flee_radius`，默认 8 格）有苦力怕正在自爆（引信已点燃或开始膨胀）时，其它苦力怕会以 1.25 倍移速往反方向逃跑；跑出约 1.5 倍半径或威胁消失后恢复正常行为。
+- 例外（`ignore_when_attacking_player = true`，默认）：
+  - 正在自爆的苦力怕如果**正在攻击玩家**（目标是玩家，或最近 100 tick 内伤害过玩家），其它苦力怕**不会**远离它；
+  - 正在攻击玩家的苦力怕自己也**不会**因为同伴自爆而逃跑。
+- 对玩家目标的自爆保持原版行为：3 格内停下并膨胀。
+
+### 4. 实体目标
+
+- 苦力怕会主动追猎并炸毁配置的实体：默认 `minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`。
+- 1.21.1 原版没有铜傀儡；`*:copper_golem` 通配符用于兼容添加了铜傀儡的模组（添加了 `minecraft:copper_golem` 或其它命名空间的同名实体都能匹配）。
+- 对**非玩家目标**，模组用行为兼容的膨胀 AI 替换原版 `SwellGoal`：引信点燃后仍继续逼近到约 1.2 格才停下，保证爆炸能真正击杀村民、重创魔像（原版 3 格就停，常常只蹭掉血）。对**玩家目标**的逻辑与原版一致。
+- 玩家目标仍由原版目标选择器处理，优先级高于本模组添加的实体目标。
+
+## 配置文件
+
+首次启动后在 `config/creeperoptimizer-common.toml` 生成（COMMON 配置）。修改后重载世界或重启服务器生效；整合包可把改好的文件放进 `defaultconfigs/`。
+
+### 列表写法
+
+所有方块/实体列表都支持三种写法，大小写不敏感，不存在的 ID/标签会被安全忽略：
+
+| 写法 | 示例 | 说明 |
+|---|---|---|
+| 精确 ID | `minecraft:chest`、`create:mechanical_press` | 与注册名完全一致 |
+| 标签 | `#c:chests`、`#minecraft:buttons` | 匹配该标签下所有方块/实体 |
+| 通配符 | `mekanism:*_factory`、`*:copper_golem`、`*:*altar*` | `*` 匹配任意字符（包括命名空间） |
+
+### 全部配置项
+
+#### `[general]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `enabled` | `true` | 模组总开关；`false` 时新增行为全部失效 |
+| `chain_reaction_enabled` | `true` | 是否启用连锁引爆 |
+| `chain_reaction_threshold` | `10.0` | 连锁引爆伤害阈值（点，严格大于才触发；范围 0–1000） |
+
+#### `[block_targets]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `block_targets_enabled` | `true` | 是否启用主动爆破方块 |
+| `prefer_special_containers` | `true` | 特殊容器是否优先于更近的其它方块目标 |
+| `loot_containers_enabled` | `true` | 是否把带战利品表的容器作为优先目标 |
+| `player_placed_containers_enabled` | `true` | 是否把玩家放置的容器作为优先目标 |
+| `altars_enabled` | `true` | 是否炸法阵/祭坛/仪式方块 |
+| `tech_machines_enabled` | `true` | 是否炸科技模组机器 |
+| `redstone_enabled` | `true` | 是否炸红石元件 |
+| `extra_blocks_enabled` | `true` | 是否启用 `extra_blocks` |
+| `search_radius` | `16` | 横向搜索半径（格，1–64） |
+| `search_vertical_range` | `8` | 纵向搜索范围（脚下 ±N 格，0–32） |
+| `detonation_distance` | `2.5` | 距离目标多近时点燃引信（格，1.0–4.0；原版爆炸半径 3） |
+| `path_blocked_detonation` | `true` | 路线阻塞时是否原地立即引爆清路 |
+| `path_blocked_ticks` | `30` | 连续卡住多少 tick 判定为阻塞（5–200） |
+| `scan_interval_ticks` | `20` | 无目标时两次搜索的间隔（tick，5–200） |
+| `container_blocks` | 见下 | 玩家放置时会被记录为容器的方块列表 |
+| `altar_blocks` | 见下 | 法阵/祭坛/仪式方块列表 |
+| `tech_machine_blocks` | 见下 | 科技模组机器列表 |
+| `redstone_blocks` | 见下 | 红石元件列表 |
+| `extra_blocks` | `[]` | 额外自定义方块目标 |
+
+#### `[entity_targets]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `entity_targets_enabled` | `true` | 是否启用实体追猎 |
+| `villagers_enabled` | `true` | 是否启用村民类目标 |
+| `golems_enabled` | `true` | 是否启用魔像类目标 |
+| `extra_entities_enabled` | `true` | 是否启用 `extra_entities` |
+| `villager_entities` | `["minecraft:villager"]` | 村民类目标实体列表 |
+| `golem_entities` | `["minecraft:iron_golem", "*:copper_golem"]` | 魔像类目标实体列表 |
+| `extra_entities` | `[]` | 额外自定义实体目标 |
+
+#### `[flee]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `flee_enabled` | `true` | 同伴自爆时其它苦力怕是否远离 |
+| `flee_radius` | `8.0` | 发现自爆同伴并开始逃跑的半径（2.0–32.0） |
+| `ignore_when_attacking_player` | `true` | 正在攻击玩家时是否豁免逃跑（双方都适用） |
+
+### 默认内置列表摘要
+
+完整默认值见生成后的配置文件，这里列出摘要：
+
+- **`container_blocks`**：`minecraft:chest`、`minecraft:trapped_chest`、`minecraft:barrel`、`#c:chests`、`#c:barrels`
+- **`altar_blocks`**：`*:*altar*`、`*:ritual_brazier`、`*:enchanting_apparatus`、`*:arcane_core`、`*:imbuement_chamber`、`*:runic_altar`、`*:terra_plate`、`*:alchemy_catalyst`、`*:apothecary_*`、`*:soulforge`、`*:alchemytable`、`*:spirit_crucible`、`*:cursed_infuser`
+  - 覆盖 Ars Nouveau、Blood Magic、Botania、Malum、Goety 等常见法阵/祭坛/仪式方块，并用通配符兜底其它带 `altar` 的方块。
+- **`tech_machine_blocks`**：通配 `*:*_factory`、`*:machine_*`、`*:*_machine`，以及 Mekanism、Create、Immersive Engineering、AE2、Industrial Foregoing、Powah、Ender IO 的常见机器 ID。
+  - 整合包里的其它科技模组建议把自己的机器 ID 加进这个列表，或写成 `namespace:*` / `namespace:*_machine` 这类通配。
+- **`redstone_blocks`**：红石线/火把/中继器/比较器/红石块/红石灯/观察者/活塞/发射器/投掷器/漏斗/拉杆/阳光探测器/标靶/绊线钩/绊线/音符盒/幽匿感测体/校准幽匿感测体/陷阱箱，以及 `#minecraft:buttons`、`#minecraft:pressure_plates`。
+- **实体**：`minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`。
+
+> 注意：不存在的 ID 和标签只是永不匹配，不会报错。默认通配规则（如 `*:*altar*`、`*:*_factory`）可能匹配到整合包里名字带 altar/factory/machine 的装饰性或结构方块；如果误伤，把对应通配项删掉，改成明确的 ID 列表即可。
+
+## 兼容性与注意事项
+
+- **替换 `SwellGoal`**：为了让被追猎的村民/魔像目标能被贴近炸死，模组在苦力怕加入世界时移除原版 `SwellGoal` 并加入行为兼容的 `CreeperSwellGoal`（对玩家完全沿用原版逻辑）。若其它模组也替换/删除了 `SwellGoal`，最终效果取决于加载顺序，可能存在冲突。
+- **服务端逻辑**：所有游戏逻辑只在服务端运行，客户端不装也能进服；但配置在服务端生成和读取。
+- **不绕过保护**：模组不修改领地/方块保护插件；如果服务器阻止爆炸破坏方块，苦力怕仍会尝试并可能在原地引爆。
+- **性能**：每个没有目标的苦力怕每个 `scan_interval_ticks` 扫描一次周围方块。大量苦力怕（如刷怪塔）场景建议调大 `scan_interval_ticks`、减小 `search_radius` / `search_vertical_range`，或关闭不需要的目标分类（`redstone_enabled` 等）。
+- **不追溯旧容器**：已有存档里此前放下的箱子不会被标记为"玩家放置"，只有安装模组后由玩家放置的容器才会。
+- **连锁判定基于实际承受的爆炸伤害事件**：如果爆炸被其它模组整体取消，则不会触发连锁。
+
+## 构建与运行
+
+需要 **JDK 21**（`JAVA_HOME` 指向 JDK 21）。
+
+```bash
+# 构建发布 jar -> build/libs/creeperoptimizer-1.0.0.jar
+./gradlew build
+
+# 开发环境
+./gradlew runClient
+./gradlew runServer
+```
+
+Windows 使用 `gradlew.bat`。首次构建需要联网下载 NeoForge 21.1.80 与 Minecraft 1.21.1 的依赖；仓库不包含 `run/`、`build/` 等本地产物。
+
+项目结构：
+
+```text
+src/main/java/io/github/zgxhzhr/creeperoptimizer/
+  CreeperOptimizer.java          模组入口（注册配置与事件）
+  Config.java                    ModConfigSpec 与默认列表
+  TargetRules.java               编译后的目标规则（方块/实体、容器判定）
+  BlockRule.java / EntityRule.java  ID、标签、通配符匹配
+  CreeperGoals.java              给苦力怕安装 AI 目标
+  CreeperBlockTargetGoal.java    方块搜索、寻路、到达引爆、阻塞引爆
+  CreeperSwellGoal.java          兼容原版的膨胀 AI（非玩家目标贴近再炸）
+  FleePrimingCreeperGoal.java    同伴自爆时远离
+  CreeperActions.java            瞬间引爆队列、原版爆炸调用
+  PlayerAggroTracker.java        玩家攻击记忆（逃跑豁免）
+  PlayerPlacedContainerTracker.java  玩家放置容器的存档记录
+  CreeperEvents.java             事件监听
+src/main/resources/META-INF/
+  neoforge.mods.toml             模组元数据
+  accesstransformer.cfg          放宽 Creeper#explodeCreeper() 访问级别
+```
+
+## 许可证
+
+本项目以 [Mozilla Public License 2.0](LICENSE) 开源。每个源文件头部均带有 MPL-2.0 声明。

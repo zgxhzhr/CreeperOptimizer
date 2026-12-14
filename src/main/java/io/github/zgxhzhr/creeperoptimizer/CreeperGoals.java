@@ -1,0 +1,65 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+package io.github.zgxhzhr.creeperoptimizer;
+
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.SwellGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Creeper;
+
+/**
+ * Adds the mod's goals to creepers. Vanilla goals are left untouched.
+ */
+public final class CreeperGoals {
+    private static final Map<Creeper, Boolean> INSTALLED = new WeakHashMap<>();
+
+    private CreeperGoals() {
+    }
+
+    public static void ensureInstalled(Creeper creeper) {
+        if (INSTALLED.put(creeper, Boolean.TRUE) != null) {
+            return;
+        }
+
+        // Replace vanilla SwellGoal with a variant that walks closer to hunted non-player targets
+        // while the fuse burns. Player targets keep exact vanilla behaviour.
+        creeper.goalSelector.removeAllGoals(goal -> goal instanceof SwellGoal);
+        creeper.goalSelector.addGoal(2, new CreeperSwellGoal(creeper));
+
+        // Priority 1: override movement (including the block goal at 3 and the swell goal at 2)
+        // while a nearby squadmate is about to explode.
+        creeper.goalSelector.addGoal(1, new FleePrimingCreeperGoal(creeper));
+
+        // Priority 3: below vanilla SwellGoal (2), so the creeper still stops and explodes when the
+        // player gets close / the fuse is lit. Above MeleeAttackGoal (4) and random stroll (5),
+        // so block sabotage takes precedence over chasing entities across the map.
+        creeper.goalSelector.addGoal(3, new CreeperBlockTargetGoal(creeper));
+
+        // Priority 3 on the target selector: vanilla player target (1) and HurtByTarget (2) win.
+        creeper.targetSelector.addGoal(3, new ConfigEntityTargetGoal(creeper));
+    }
+
+    /**
+     * Targets configured entity types (villagers, golems, extras) using vanilla's creeper
+     * target/swell behaviour. Skips scanning entirely while entity targeting is disabled.
+     */
+    private static final class ConfigEntityTargetGoal extends NearestAttackableTargetGoal<LivingEntity> {
+        ConfigEntityTargetGoal(Creeper creeper) {
+            super(creeper, LivingEntity.class, 10, true, false,
+                    target -> target != creeper && TargetRules.current().isTargetEntity(target.getType()));
+        }
+
+        @Override
+        public boolean canUse() {
+            return Config.ENABLED.get()
+                    && Config.ENTITY_TARGETS_ENABLED.get()
+                    && TargetRules.current().hasEntityTargets()
+                    && super.canUse();
+        }
+    }
+}

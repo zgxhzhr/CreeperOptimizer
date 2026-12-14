@@ -1,0 +1,335 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+package io.github.zgxhzhr.creeperoptimizer;
+
+import java.util.List;
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/**
+ * Common (global) configuration. The generated file is {@code config/creeperoptimizer-common.toml}.
+ *
+ * <p>List entries accept block / entity ids ({@code minecraft:chest}), tags
+ * ({@code #c:chests}) and simple glob patterns using {@code *} ({@code mekanism:*_factory}).</p>
+ */
+public final class Config {
+    private static final List<String> DEFAULT_CONTAINER_BLOCKS = List.of(
+            "minecraft:chest",
+            "minecraft:trapped_chest",
+            "minecraft:barrel",
+            "#c:chests",
+            "#c:barrels"
+    );
+
+    private static final List<String> DEFAULT_ALTAR_BLOCKS = List.of(
+            "*:*altar*",
+            "*:ritual_brazier",
+            "*:enchanting_apparatus",
+            "*:arcane_core",
+            "*:imbuement_chamber",
+            "*:runic_altar",
+            "*:terra_plate",
+            "*:alchemy_catalyst",
+            "*:apothecary_*",
+            "*:soulforge",
+            "*:alchemytable",
+            "*:spirit_crucible",
+            "*:cursed_infuser"
+    );
+
+    private static final List<String> DEFAULT_TECH_MACHINE_BLOCKS = List.of(
+            "*:*_factory",
+            "*:machine_*",
+            "*:*_machine",
+            "mekanism:enrichment_chamber",
+            "mekanism:metallurgic_infuser",
+            "mekanism:combiner",
+            "mekanism:purification_chamber",
+            "mekanism:chemical_injection_chamber",
+            "mekanism:crusher",
+            "mekanism:energized_smelter",
+            "mekanism:precision_sawmill",
+            "mekanism:osmium_compressor",
+            "mekanism:electrolytic_separator",
+            "mekanism:pressurized_reaction_chamber",
+            "mekanism:rotary_condensentrator",
+            "mekanism:chemical_oxidizer",
+            "mekanism:chemical_infuser",
+            "mekanism:chemical_dissolution_chamber",
+            "mekanism:chemical_washer",
+            "mekanism:chemical_crystallizer",
+            "create:mechanical_press",
+            "create:mechanical_mixer",
+            "create:mechanical_drill",
+            "create:mechanical_saw",
+            "create:mechanical_plough",
+            "create:mechanical_harvester",
+            "create:mechanical_roller",
+            "create:mechanical_crafter",
+            "create:millstone",
+            "create:crushing_wheel",
+            "create:encased_fan",
+            "create:deployer",
+            "create:basin",
+            "create:depot",
+            "create:blaze_burner",
+            "create:sequenced_gearshift",
+            "create:rotation_speed_controller",
+            "create:mechanical_pump",
+            "create:steam_engine",
+            "create:item_vault",
+            "immersiveengineering:crusher",
+            "immersiveengineering:squeezer",
+            "immersiveengineering:fermenter",
+            "immersiveengineering:mixer",
+            "immersiveengineering:refinery",
+            "immersiveengineering:arc_furnace",
+            "immersiveengineering:assembler",
+            "immersiveengineering:auto_workbench",
+            "immersiveengineering:blast_furnace",
+            "immersiveengineering:coke_oven",
+            "immersiveengineering:alloy_smelter",
+            "immersiveengineering:metal_press",
+            "immersiveengineering:excavator",
+            "immersiveengineering:bottling_machine",
+            "immersiveengineering:packer",
+            "immersiveengineering:sawmill",
+            "ae2:inscriber",
+            "ae2:charger",
+            "ae2:molecular_assembler",
+            "ae2:quartz_growth_accelerator",
+            "industrialforegoing:dissolution_chamber",
+            "industrialforegoing:fluid_extractor",
+            "industrialforegoing:block_breaker",
+            "industrialforegoing:block_placer",
+            "industrialforegoing:plant_gatherer",
+            "industrialforegoing:plant_sower",
+            "industrialforegoing:plant_fertilizer",
+            "industrialforegoing:fluid_collector",
+            "industrialforegoing:fluid_placer",
+            "industrialforegoing:mechanical_dirt",
+            "industrialforegoing:fermentation_station",
+            "powah:furnator_*",
+            "powah:magmator_*",
+            "powah:thermo_generator_*",
+            "powah:solar_panel_*",
+            "powah:reactor_*",
+            "enderio:alloy_smelter",
+            "enderio:sag_mill",
+            "enderio:slice_and_splice",
+            "enderio:soul_engine",
+            "enderio:stirling_generator",
+            "enderio:impulse_hopper",
+            "enderio:crafter",
+            "enderio:painting_machine"
+    );
+
+    private static final List<String> DEFAULT_REDSTONE_BLOCKS = List.of(
+            "minecraft:redstone_wire",
+            "minecraft:redstone_torch",
+            "minecraft:redstone_wall_torch",
+            "minecraft:redstone_lamp",
+            "minecraft:redstone_block",
+            "minecraft:repeater",
+            "minecraft:comparator",
+            "minecraft:observer",
+            "minecraft:piston",
+            "minecraft:sticky_piston",
+            "minecraft:dispenser",
+            "minecraft:dropper",
+            "minecraft:hopper",
+            "minecraft:lever",
+            "minecraft:daylight_detector",
+            "minecraft:target",
+            "minecraft:tripwire_hook",
+            "minecraft:tripwire",
+            "minecraft:note_block",
+            "minecraft:sculk_sensor",
+            "minecraft:calibrated_sculk_sensor",
+            "minecraft:trapped_chest",
+            "#minecraft:buttons",
+            "#minecraft:pressure_plates"
+    );
+
+    private static final List<String> DEFAULT_VILLAGER_ENTITIES = List.of(
+            "minecraft:villager"
+    );
+
+    private static final List<String> DEFAULT_GOLEM_ENTITIES = List.of(
+            "minecraft:iron_golem",
+            "*:copper_golem"
+    );
+
+    public static final ModConfigSpec SPEC;
+
+    // [general]
+    public static final ModConfigSpec.BooleanValue ENABLED;
+    public static final ModConfigSpec.BooleanValue CHAIN_REACTION_ENABLED;
+    public static final ModConfigSpec.DoubleValue CHAIN_REACTION_THRESHOLD;
+
+    // [block_targets]
+    public static final ModConfigSpec.BooleanValue BLOCK_TARGETS_ENABLED;
+    public static final ModConfigSpec.BooleanValue PREFER_SPECIAL_CONTAINERS;
+    public static final ModConfigSpec.BooleanValue LOOT_CONTAINERS_ENABLED;
+    public static final ModConfigSpec.BooleanValue PLAYER_PLACED_CONTAINERS_ENABLED;
+    public static final ModConfigSpec.BooleanValue ALTARS_ENABLED;
+    public static final ModConfigSpec.BooleanValue TECH_MACHINES_ENABLED;
+    public static final ModConfigSpec.BooleanValue REDSTONE_ENABLED;
+    public static final ModConfigSpec.BooleanValue EXTRA_BLOCKS_ENABLED;
+    public static final ModConfigSpec.IntValue SEARCH_RADIUS;
+    public static final ModConfigSpec.IntValue SEARCH_VERTICAL_RANGE;
+    public static final ModConfigSpec.DoubleValue DETONATION_DISTANCE;
+    public static final ModConfigSpec.BooleanValue PATH_BLOCKED_DETONATION;
+    public static final ModConfigSpec.IntValue PATH_BLOCKED_TICKS;
+    public static final ModConfigSpec.IntValue SCAN_INTERVAL_TICKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> CONTAINER_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> ALTAR_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> TECH_MACHINE_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> REDSTONE_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> EXTRA_BLOCKS;
+
+    // [entity_targets]
+    public static final ModConfigSpec.BooleanValue ENTITY_TARGETS_ENABLED;
+    public static final ModConfigSpec.BooleanValue VILLAGERS_ENABLED;
+    public static final ModConfigSpec.BooleanValue GOLEMS_ENABLED;
+    public static final ModConfigSpec.BooleanValue EXTRA_ENTITIES_ENABLED;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> VILLAGER_ENTITIES;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> GOLEM_ENTITIES;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> EXTRA_ENTITIES;
+
+    // [flee]
+    public static final ModConfigSpec.BooleanValue FLEE_ENABLED;
+    public static final ModConfigSpec.DoubleValue FLEE_RADIUS;
+    public static final ModConfigSpec.BooleanValue IGNORE_WHEN_ATTACKING_PLAYER;
+
+    static {
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+
+        builder.push("general");
+        ENABLED = builder
+                .comment("模组总开关。false 时所有新增行为失效，苦力怕恢复原版行为。")
+                .define("enabled", true);
+        CHAIN_REACTION_ENABLED = builder
+                .comment("苦力怕被其它苦力怕的爆炸伤害时，若伤害超过阈值则被瞬间引爆。")
+                .define("chain_reaction_enabled", true);
+        CHAIN_REACTION_THRESHOLD = builder
+                .comment("连锁引爆的伤害阈值（点）。伤害必须严格大于该值才会触发，默认 10.0。")
+                .defineInRange("chain_reaction_threshold", 10.0D, 0.0D, 1000.0D);
+        builder.pop();
+
+        builder.push("block_targets");
+        BLOCK_TARGETS_ENABLED = builder
+                .comment("是否让苦力怕主动寻找并炸毁方块目标。")
+                .define("block_targets_enabled", true);
+        PREFER_SPECIAL_CONTAINERS = builder
+                .comment("是否把战利品箱子 / 玩家放置的容器排在其他方块目标之前（即使容器更远）。")
+                .define("prefer_special_containers", true);
+        LOOT_CONTAINERS_ENABLED = builder
+                .comment("是否把带有战利品表的容器（任意模组的 RandomizableContainerBlockEntity）作为优先目标。")
+                .define("loot_containers_enabled", true);
+        PLAYER_PLACED_CONTAINERS_ENABLED = builder
+                .comment("是否把玩家放置的容器（见 container_blocks）作为优先目标。只记录安装模组后玩家放置的容器。")
+                .define("player_placed_containers_enabled", true);
+        ALTARS_ENABLED = builder
+                .comment("是否炸毁法阵 / 祭坛 / 仪式方块（见 altar_blocks）。")
+                .define("altars_enabled", true);
+        TECH_MACHINES_ENABLED = builder
+                .comment("是否炸毁科技模组的机器（见 tech_machine_blocks）。")
+                .define("tech_machines_enabled", true);
+        REDSTONE_ENABLED = builder
+                .comment("是否炸毁红石元件（见 redstone_blocks）。")
+                .define("redstone_enabled", true);
+        EXTRA_BLOCKS_ENABLED = builder
+                .comment("是否启用 extra_blocks 里的自定义方块目标。")
+                .define("extra_blocks_enabled", true);
+        SEARCH_RADIUS = builder
+                .comment("苦力怕寻找目标方块的横向搜索半径（方块）。")
+                .defineInRange("search_radius", 16, 1, 64);
+        SEARCH_VERTICAL_RANGE = builder
+                .comment("苦力怕寻找目标方块的纵向搜索范围（目标方块相对苦力怕脚下 ±N 格）。")
+                .defineInRange("search_vertical_range", 8, 0, 32);
+        DETONATION_DISTANCE = builder
+                .comment("苦力怕走到距离目标多近时点燃自己（方块）。原版爆炸半径为 3，建议 2.0-2.5。")
+                .defineInRange("detonation_distance", 2.5D, 1.0D, 4.0D);
+        PATH_BLOCKED_DETONATION = builder
+                .comment("前往目标的路线被阻塞（无路可走或卡住）时，苦力怕是否直接原地引爆来清路。")
+                .define("path_blocked_detonation", true);
+        PATH_BLOCKED_TICKS = builder
+                .comment("行进中连续卡住多少 tick 判定为路线阻塞并引爆（20 tick = 1 秒）。寻路完全无路可走时会立即引爆。")
+                .defineInRange("path_blocked_ticks", 30, 5, 200);
+        SCAN_INTERVAL_TICKS = builder
+                .comment("没有目标时，两次搜索目标方块之间的间隔（tick）。")
+                .defineInRange("scan_interval_ticks", 20, 5, 200);
+        CONTAINER_BLOCKS = builder
+                .comment("哪些方块算作“容器”，用于记录玩家放置的容器。支持方块 ID、#标签 和 * 通配符。")
+                .defineList("container_blocks", DEFAULT_CONTAINER_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        ALTAR_BLOCKS = builder
+                .comment("法阵 / 祭坛 / 仪式方块列表。支持方块 ID、#标签 和 * 通配符；不存在的 ID 会被忽略。")
+                .defineList("altar_blocks", DEFAULT_ALTAR_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        TECH_MACHINE_BLOCKS = builder
+                .comment("科技模组机器列表。支持方块 ID、#标签 和 * 通配符；默认包含常见科技模组，可按整合包增删。")
+                .defineList("tech_machine_blocks", DEFAULT_TECH_MACHINE_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        REDSTONE_BLOCKS = builder
+                .comment("红石元件列表。支持方块 ID、#标签 和 * 通配符。")
+                .defineList("redstone_blocks", DEFAULT_REDSTONE_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        EXTRA_BLOCKS = builder
+                .comment("额外的自定义方块目标。支持方块 ID、#标签 和 * 通配符。")
+                .defineList("extra_blocks", List.of(), Config::newBlockEntry, Config::isValidListEntry);
+        builder.pop();
+
+        builder.push("entity_targets");
+        ENTITY_TARGETS_ENABLED = builder
+                .comment("是否让苦力怕主动追猎并炸毁下面列表中的实体（原版对玩家的敌意保持不变）。")
+                .define("entity_targets_enabled", true);
+        VILLAGERS_ENABLED = builder
+                .comment("是否启用村民类目标（见 villager_entities）。")
+                .define("villagers_enabled", true);
+        GOLEMS_ENABLED = builder
+                .comment("是否启用魔像类目标（见 golem_entities）。")
+                .define("golems_enabled", true);
+        EXTRA_ENTITIES_ENABLED = builder
+                .comment("是否启用 extra_entities 里的自定义实体目标。")
+                .define("extra_entities_enabled", true);
+        VILLAGER_ENTITIES = builder
+                .comment("村民类目标实体列表。支持实体 ID、#标签 和 * 通配符。")
+                .defineList("villager_entities", DEFAULT_VILLAGER_ENTITIES, Config::newEntityEntry, Config::isValidListEntry);
+        GOLEM_ENTITIES = builder
+                .comment("魔像类目标实体列表。1.21.1 原版没有铜傀儡，*:copper_golem 可匹配添加了铜傀儡的模组。")
+                .defineList("golem_entities", DEFAULT_GOLEM_ENTITIES, Config::newEntityEntry, Config::isValidListEntry);
+        EXTRA_ENTITIES = builder
+                .comment("额外的自定义实体目标。支持实体 ID、#标签 和 * 通配符。")
+                .defineList("extra_entities", List.of(), Config::newEntityEntry, Config::isValidListEntry);
+        builder.pop();
+
+        builder.push("flee");
+        FLEE_ENABLED = builder
+                .comment("当有苦力怕正在自爆（引信已点燃）时，其它苦力怕是否远离它。")
+                .define("flee_enabled", true);
+        FLEE_RADIUS = builder
+                .comment("发现正在自爆的苦力怕并开始远离的半径（方块）。逃离后会跑到约 1.5 倍半径外。")
+                .defineInRange("flee_radius", 8.0D, 2.0D, 32.0D);
+        IGNORE_WHEN_ATTACKING_PLAYER = builder
+                .comment("正在攻击玩家的苦力怕不会逃离；正在自爆的苦力怕若正在攻击玩家，其它苦力怕也不会远离它。")
+                .define("ignore_when_attacking_player", true);
+        builder.pop();
+
+        SPEC = builder.build();
+    }
+
+    private Config() {
+    }
+
+    private static boolean isValidListEntry(Object value) {
+        return value instanceof String string && !string.isBlank();
+    }
+
+    private static String newBlockEntry() {
+        return "minecraft:chest";
+    }
+
+    private static String newEntityEntry() {
+        return "minecraft:villager";
+    }
+}
