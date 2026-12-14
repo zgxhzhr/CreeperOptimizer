@@ -78,8 +78,11 @@ public final class TargetRules {
     }
 
     public boolean hasBlockTargets() {
-        return hasSpecialContainerTargets()
-                || !this.altarBlocks.isEmpty()
+        return hasSpecialContainerTargets() || hasOtherBlockTargets();
+    }
+
+    public boolean hasOtherBlockTargets() {
+        return !this.altarBlocks.isEmpty()
                 || !this.techMachineBlocks.isEmpty()
                 || !this.redstoneBlocks.isEmpty()
                 || !this.extraBlocks.isEmpty();
@@ -87,6 +90,22 @@ public final class TargetRules {
 
     public boolean hasEntityTargets() {
         return !this.targetEntities.isEmpty();
+    }
+
+    public boolean lootContainersEnabled() {
+        return this.lootContainersEnabled;
+    }
+
+    /** True when player-placed containers are enabled and the container block list is non-empty. */
+    public boolean scansPlayerPlacedContainers() {
+        return this.playerPlacedContainersEnabled && !this.containerBlocks.isEmpty();
+    }
+
+    /** Whether the block at {@code pos} is a container with an unlooted loot table. */
+    public static boolean isLootContainer(ServerLevel level, BlockPos pos, BlockState state) {
+        return state.hasBlockEntity()
+                && level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity container
+                && container.getLootTable() != null;
     }
 
     /** A loot-table container or a player-placed tracked container. */
@@ -97,10 +116,7 @@ public final class TargetRules {
                 && PlayerPlacedContainerTracker.get(level).isMarked(pos)) {
             return true;
         }
-        return this.lootContainersEnabled
-                && state.hasBlockEntity()
-                && level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity container
-                && container.getLootTable() != null;
+        return this.lootContainersEnabled && isLootContainer(level, pos, state);
     }
 
     /** Altars, tech machines, redstone and extra blocks (not special containers). */

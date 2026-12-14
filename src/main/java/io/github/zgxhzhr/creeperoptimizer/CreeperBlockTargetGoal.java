@@ -6,12 +6,19 @@
 package io.github.zgxhzhr.creeperoptimizer;
 
 import java.util.EnumSet;
+import java.util.Map;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
@@ -99,7 +106,7 @@ public final class CreeperBlockTargetGoal extends Goal {
         if (!(this.creeper.level() instanceof ServerLevel level)) {
             return false;
         }
-        // Lit by a player or vanilla SwellGoal: let the vanilla fuse run.
+        // Lit by a player, a swell goal or a queued detonation: stop controlling movement.
         if (CreeperActions.isPriming(this.creeper)) {
             return false;
         }
@@ -155,7 +162,7 @@ public final class CreeperBlockTargetGoal extends Goal {
         }
         if (this.isWithinDetonationRange(this.target)) {
             if (this.rules.isStillTarget(level, this.target, level.getBlockState(this.target))) {
-                this.ignite();
+                this.ignite(level, this.target);
             } else {
                 this.target = null;
             }
@@ -194,7 +201,7 @@ public final class CreeperBlockTargetGoal extends Goal {
      */
     private boolean beginPathing(ServerLevel level, BlockPos pos) {
         if (this.isWithinDetonationRange(pos)) {
-            this.ignite();
+            this.ignite(level, pos);
             return true;
         }
         Path path = this.creeper.getNavigation().createPath(pos, 1);
@@ -204,14 +211,21 @@ public final class CreeperBlockTargetGoal extends Goal {
         return this.creeper.getNavigation().moveTo(path, MOVE_SPEED);
     }
 
-    private void ignite() {
+    private void ignite(ServerLevel level, BlockPos pos) {
         this.detonating = true;
         this.creeper.getNavigation().stop();
+        if (TargetRules.isLootContainer(level, pos, level.getBlockState(pos))) {
+            SiegeEscalation.prepareLootChest(this.creeper, pos);
+        }
         this.creeper.ignite();
     }
 
     private void onRouteBlocked(ServerLevel level) {
         if (Config.PATH_BLOCKED_DETONATION.get()) {
+            if (this.target != null
+                    && TargetRules.isLootContainer(level, this.target, level.getBlockState(this.target))) {
+                SiegeEscalation.prepareLootChest(this.creeper, this.target);
+            }
             this.detonating = true;
             this.creeper.getNavigation().stop();
             CreeperActions.queueInstantDetonation(level, this.creeper);
@@ -231,56 +245,140 @@ public final class CreeperBlockTargetGoal extends Goal {
     }
 
     /**
-     * Scans a cylinder around the creeper for the nearest target. Special containers (loot chests
-     * and player-placed containers) are preferred when enabled, even if another target is closer.
+     * Scans loaded chunks within the configured radius. Each chunk's block entities are checked for
+     * unlooted loot containers; block targets (player-placed containers, altars, machines, redstone,
+     * extras) are found section by section using palette checks so empty terrain stays cheap.
+     * Special containers are preferred when enabled, even if another target is closer.
      */
     @Nullable
     private BlockPos findTarget(ServerLevel level, TargetRules currentRules) {
         int radius = Config.SEARCH_RADIUS.get();
         int verticalRange = Config.SEARCH_VERTICAL_RANGE.get();
         BlockPos origin = this.creeper.blockPosition();
-        int minY = Math.max(level.getMinBuildHeight(), origin.getY() - verticalRange);
-        int maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + verticalRange);
-        boolean preferSpecial = Config.PREFER_SPECIAL_CONTAINERS.get();
-        boolean hasSpecialTargets = currentRules.hasSpecialContainerTargets();
+        int originX = origin.getX();
+        int originY = origin.getY();
+        int originZ = origin.getZ();
+        int minY = Math.max(level.getMinBuildHeight(), originY - verticalRange);
+        int maxY = Math.min(level.getMaxBuildHeight() - 1, originY + verticalRange);
         Vec3 center = this.creeper.position();
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        boolean preferSpecial = Config.PREFER_SPECIAL_CONTAINERS.get();
+        boolean lootEnabled = currentRules.lootContainersEnabled();
+        boolean scanPlayerContainers = currentRules.scansPlayerPlacedContainers();
+        if (!lootEnabled && !scanPlayerContainers && !currentRules.hasOtherBlockTargets()) {
+            return null;
+        }
 
+        PlayerPlacedContainerTracker tracker = scanPlayerContainers ? PlayerPlacedContainerTracker.get(level) : null;
+        Predicate<BlockState> sectionFilter = scanPlayerContainers
+                ? state -> currentRules.isTrackedContainer(state) || currentRules.isOtherTarget(state)
+                : currentRules::isOtherTarget;
+        int radiusSqr = radius * radius;
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         BlockPos bestSpecial = null;
         double bestSpecialDistSqr = Double.MAX_VALUE;
         BlockPos bestOther = null;
         double bestOtherDistSqr = Double.MAX_VALUE;
+        double cx = center.x;
+        double cy = center.y;
+        double cz = center.z;
 
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                if (dx * dx + dz * dz > radius * radius) {
+        int minChunkX = SectionPos.blockToSectionCoord(originX - radius);
+        int maxChunkX = SectionPos.blockToSectionCoord(originX + radius);
+        int minChunkZ = SectionPos.blockToSectionCoord(originZ - radius);
+        int maxChunkZ = SectionPos.blockToSectionCoord(originZ + radius);
+
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                if (chunk == null) {
+                    // Only consider already-loaded chunks; never force-load terrain to search.
                     continue;
                 }
-                cursor.set(origin.getX() + dx, origin.getY(), origin.getZ() + dz);
-                if (!level.isLoaded(cursor)) {
-                    // Never force-load chunks just to look for targets.
-                    continue;
-                }
-                for (int y = minY; y <= maxY; y++) {
-                    cursor.setY(y);
-                    BlockState state = level.getBlockState(cursor);
-                    if (state.isAir()) {
-                        continue;
-                    }
-                    boolean special = hasSpecialTargets && currentRules.isSpecialContainer(level, cursor, state);
-                    boolean other = !special && currentRules.isOtherTarget(state);
-                    if (!special && !other) {
-                        continue;
-                    }
-                    double distSqr = center.distanceToSqr(cursor.getX() + 0.5D, cursor.getY() + 0.5D, cursor.getZ() + 0.5D);
-                    if (special) {
+
+                // Loot containers are found through the chunk's block entity map (cheap and complete).
+                if (lootEnabled) {
+                    for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
+                        if (!(entry.getValue() instanceof RandomizableContainerBlockEntity container)
+                                || container.getLootTable() == null) {
+                            continue;
+                        }
+                        BlockPos pos = entry.getKey();
+                        int y = pos.getY();
+                        if (y < minY || y > maxY) {
+                            continue;
+                        }
+                        int dx = pos.getX() - originX;
+                        int dz = pos.getZ() - originZ;
+                        if (dx * dx + dz * dz > radiusSqr) {
+                            continue;
+                        }
+                        double distSqr = center.distanceToSqr(pos.getX() + 0.5D, y + 0.5D, pos.getZ() + 0.5D);
                         if (distSqr < bestSpecialDistSqr) {
                             bestSpecialDistSqr = distSqr;
-                            bestSpecial = cursor.immutable();
+                            bestSpecial = pos.immutable();
                         }
-                    } else if (distSqr < bestOtherDistSqr) {
-                        bestOtherDistSqr = distSqr;
-                        bestOther = cursor.immutable();
+                    }
+                }
+
+                // State-based targets: palette-check each section before iterating its blocks.
+                int minSectionIndex = chunk.getSectionIndex(minY);
+                int maxSectionIndex = chunk.getSectionIndex(maxY);
+                int baseX = chunk.getPos().getMinBlockX();
+                int baseZ = chunk.getPos().getMinBlockZ();
+                for (int sectionIndex = minSectionIndex; sectionIndex <= maxSectionIndex; sectionIndex++) {
+                    LevelChunkSection section = chunk.getSection(sectionIndex);
+                    if (section.hasOnlyAir() || !section.maybeHas(sectionFilter)) {
+                        continue;
+                    }
+                    int baseY = chunk.getSectionYFromSectionIndex(sectionIndex) << 4;
+                    for (int ly = 0; ly < 16; ly++) {
+                        int gy = baseY + ly;
+                        if (gy < minY || gy > maxY) {
+                            continue;
+                        }
+                        double ey = cy - (gy + 0.5D);
+                        double eySqr = ey * ey;
+                        for (int lx = 0; lx < 16; lx++) {
+                            int gx = baseX + lx;
+                            int dx = gx - originX;
+                            int dxSqr = dx * dx;
+                            if (dxSqr > radiusSqr) {
+                                continue;
+                            }
+                            double ex = cx - (gx + 0.5D);
+                            double exSqr = ex * ex;
+                            for (int lz = 0; lz < 16; lz++) {
+                                int gz = baseZ + lz;
+                                int dz = gz - originZ;
+                                if (dxSqr + dz * dz > radiusSqr) {
+                                    continue;
+                                }
+                                BlockState state = section.getBlockState(lx, ly, lz);
+                                if (state.isAir()) {
+                                    continue;
+                                }
+                                boolean special = false;
+                                if (scanPlayerContainers && currentRules.isTrackedContainer(state)) {
+                                    cursor.set(gx, gy, gz);
+                                    special = tracker != null && tracker.isMarked(cursor);
+                                }
+                                boolean other = !special && currentRules.isOtherTarget(state);
+                                if (!special && !other) {
+                                    continue;
+                                }
+                                double ez = cz - (gz + 0.5D);
+                                double distSqr = exSqr + eySqr + ez * ez;
+                                if (special) {
+                                    if (distSqr < bestSpecialDistSqr) {
+                                        bestSpecialDistSqr = distSqr;
+                                        bestSpecial = cursor.set(gx, gy, gz).immutable();
+                                    }
+                                } else if (distSqr < bestOtherDistSqr) {
+                                    bestOtherDistSqr = distSqr;
+                                    bestOther = cursor.set(gx, gy, gz).immutable();
+                                }
+                            }
+                        }
                     }
                 }
             }

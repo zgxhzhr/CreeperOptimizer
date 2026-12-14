@@ -1,13 +1,14 @@
 # Creeper Optimizer（苦力怕优化）
 
-面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、主动爆破箱子与建筑目标、在路线被堵死时原地开洞让同伴继续推进；同伴自爆时会四散躲避，但如果正在攻击玩家就不会逃。
+面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破箱子与建筑目标、隔墙锁定生物并在路线被堵死时原地开洞；围攻战利品箱子或生物时爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。
 
 - **许可证**：MPL-2.0（Mozilla Public License 2.0）
 - **包名**：`io.github.zgxhzhr.creeperoptimizer`
 - **Mod ID**：`creeperoptimizer`
+- **当前版本**：1.1.0（尚未正式发布，仓库不提供 Release）
 - **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
 
-> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, prioritised sabotage of loot / player-placed containers, altars, tech machines, redstone and configured entities, blocked-route demolition, and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
+> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of loot / player-placed containers, altars, tech machines and redstone, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (explosion radius rises each time a loot chest or hunted creature survives, resets when it is destroyed / killed) and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
 
 ## 功能
 
@@ -17,17 +18,22 @@
 - 触发时取消原本伤害，并在当前等级 tick 结束时调用原版爆炸逻辑（保留高压苦力怕双倍半径、药水云、统计等），所以残血苦力怕也一定会炸。
 - 同一 tick 内待引爆的苦力怕不会被爆炸击退，连锁爆炸在下一 tick 继续传播，不会在同一次爆炸迭代里嵌套修改实体列表。
 - 只有爆炸伤害（`#minecraft:is_explosion`）且直接/间接来源是另一只苦力怕时才触发；玩家、TNT、床等爆炸不会触发。
-- 伤害未超过阈值时保持原版结果（实测 5.08 点伤害不会触发）。
 
-### 2. 主动爆破方块
+### 2. 索敌范围
+
+- **方块目标**：默认横向 **48 格**、纵向 **±24 格**（`search_radius` / `search_vertical_range`）。扫描按已加载的区块和区块段（section）进行，配合调色板预检查，不会为了搜索强行加载区块。
+- **生物目标**：默认 **48 格**（`entity_search_radius`）。
+- **跟随距离 / 寻路范围**：苦力怕加入世界时，`FOLLOW_RANGE` 属性会被设为 `max(search_radius, entity_search_radius)`，同时原版 `PathNavigation` 在实体构造时就按更大的上限分配寻路节点预算。因此除了本模组的方块/生物目标，**原版对玩家的索敌距离和寻路距离也会一起变远**。
+
+### 3. 主动爆破方块
 
 苦力怕会周期性搜索周围的目标方块，寻路接近后点燃引信（原版 30 tick 引信）。
 
 - **优先级**：`prefer_special_containers = true`（默认）时，**战利品箱子 / 玩家放置的容器**优先于其它一切方块目标，即使容器更远；否则所有目标按距离最近选择。
-- **战利品箱子**：方块实体是 `RandomizableContainerBlockEntity` 且 `getLootTable() != null`（支持原版与模组容器）。玩家打开取走战利品后战利品表被清空，不再算战利品箱子。
+- **战利品箱子**：方块实体是 `RandomizableContainerBlockEntity` 且 `getLootTable() != null`（支持原版与模组容器），通过区块的方块实体表查找。玩家打开取走战利品后战利品表被清空，不再算战利品箱子。
 - **玩家放置的容器**：玩家放置 `container_blocks` 中的方块时记录位置（每个维度单独保存在 `data/creeperoptimizer_player_placed_containers.dat`），被玩家破坏或被爆炸摧毁时移除。**只记录安装模组之后玩家放置的容器**，不追溯存档里已有的箱子。
 - **其它方块目标**：法阵/祭坛、科技模组机器、红石元件、额外自定义方块，四类可分别开关，默认全部启用。
-- **目标失效**（被其它苦力怕炸掉、被玩家挖掉等）会自动重新搜索。
+- **目标失效**（被其它苦力怕炸掉、被玩家挖掉、战利品被取走等）会自动重新搜索。
 
 **路线被阻塞时的行为**：
 
@@ -38,7 +44,19 @@
    - 连续 `path_blocked_ticks`（默认 30 tick）几乎没有位移（被挡住/卡住）。
 3. `path_blocked_detonation = true`（默认）时**原地立即引爆**，炸开障碍，让后面的苦力怕能继续去炸箱子等目标；设为 `false` 则放弃当前目标，等一个搜索间隔后重试。
 
-### 3. 同伴自爆时远离（攻击玩家时例外）
+#### 战利品箱子围攻升级（方案 1）
+
+按**每个战利品箱子**独立记录围攻等级：
+
+1. 第 1 只来炸该箱子的苦力怕使用**原版爆炸半径**（基础 3，高压仍翻倍；被阻挡时也会正常引爆）。
+2. 爆炸结束后，如果该箱子**仍未被摧毁**（仍是带战利品表的箱子），该箱子的围攻等级 **+1**。
+3. 下一只来炸该箱子的苦力怕，爆炸半径在基础值上 **+ `radius_per_level` × 当前等级**（默认每级 +1 格，最高 5 级 → 最大基础半径 8）。如果还没炸毁，结束后再 +1，逐级递增。
+4. 一旦该箱子被摧毁（或被取走战利品/被其它方式移除），它的围攻等级**清零**，之后所有爆炸回到原版威力。新放的箱子按位置记录，同级位置的新箱子会重新从 0 开始。
+5. 围攻等级是运行时状态（按维度 + 箱子坐标记录，服务器停止/重载后清零）。
+
+> 只对**战利品箱子**生效；玩家放置的普通容器、法阵、机器、红石等其它方块目标不参与威力升级。
+
+### 4. 同伴自爆时远离（攻击玩家时例外）
 
 - 当附近（`flee_radius`，默认 8 格）有苦力怕正在自爆（引信已点燃或开始膨胀）时，其它苦力怕会以 1.25 倍移速往反方向逃跑；跑出约 1.5 倍半径或威胁消失后恢复正常行为。
 - 例外（`ignore_when_attacking_player = true`，默认）：
@@ -46,16 +64,27 @@
   - 正在攻击玩家的苦力怕自己也**不会**因为同伴自爆而逃跑。
 - 对玩家目标的自爆保持原版行为：3 格内停下并膨胀。
 
-### 4. 实体目标
+### 5. 实体追猎：隔墙锁定 + 阻塞引爆 + 围攻升级
 
-- 苦力怕会主动追猎并炸毁配置的实体：默认 `minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`。
-- 1.21.1 原版没有铜傀儡；`*:copper_golem` 通配符用于兼容添加了铜傀儡的模组（添加了 `minecraft:copper_golem` 或其它命名空间的同名实体都能匹配）。
-- 对**非玩家目标**，模组用行为兼容的膨胀 AI 替换原版 `SwellGoal`：引信点燃后仍继续逼近到约 1.2 格才停下，保证爆炸能真正击杀村民、重创魔像（原版 3 格就停，常常只蹭掉血）。对**玩家目标**的逻辑与原版一致。
-- 玩家目标仍由原版目标选择器处理，优先级高于本模组添加的实体目标。
+配置的生物目标（默认 `minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`）：
+
+- **隔墙锁定**：`ConfigEntityTargetGoal` 不再要求视线（`mustSee = false` 且 `ignoreLineOfSight()`），只要在 `entity_search_radius` 内就能锁定墙后的村民/魔像；目标不会因为看不见而丢失。玩家目标仍由原版目标选择器处理且优先级更高，原版对玩家的索敌仍需要视线。
+- **寻路与阻塞引爆**：锁定目标且距离 ≥ 3 格时，`CreeperEntityHuntGoal` 接管移动并朝目标寻路：
+  - 允许部分路径，苦力怕会走到障碍物（例如围墙）前；
+  - 无路可走、部分路径走完仍未接近到 3 格内、或连续 `path_blocked_ticks` 几乎没移动时，判定路线阻塞；`path_blocked_detonation = true` 时**原地立即引爆**炸开障碍（与方块目标的阻塞逻辑一致），让后面的苦力怕继续进来。
+- **近身引爆**：进入 3 格后由 `CreeperSwellGoal` 接管：
+  - 非玩家目标：直接**点燃引信（不可熄灭的已点燃状态，类似打火石）**并继续逼近到约 1.2 格再停下，保证爆炸能真正击杀村民/重创魔像；
+  - 玩家目标：完全沿用原版行为（3 格内停下膨胀、丢失视线/目标过远会熄灭引信）。
+- **生物围攻升级**：与战利品箱子相同的方案 1，按**每个生物 UUID** 独立记录围攻等级：
+  1. 第 1 只来炸该生物的苦力怕使用原版爆炸半径；
+  2. 爆炸后该生物**仍存活** → 该生物的围攻等级 +1；
+  3. 下一只来炸它的苦力怕（无论阻塞引爆还是近身引爆）爆炸半径 + `radius_per_level` × 当前等级，最高 `max_level` 级；
+  4. 该生物**死亡**后它的围攻等级清零，后续恢复原威力。
+  - 第一只苦力怕被墙挡住在墙外引爆时，只要墙后的生物还活着，下一只就会带着更高一级的爆炸威力来炸墙/炸生物。
 
 ## 配置文件
 
-首次启动后在 `config/creeperoptimizer-common.toml` 生成（COMMON 配置）。修改后重载世界或重启服务器生效；整合包可把改好的文件放进 `defaultconfigs/`。
+首次启动后在 `config/creeperoptimizer-common.toml` 生成（COMMON 配置）。修改后需要重载世界或重启服务器；苦力怕的跟随距离在它加入世界时读取配置，所以配置改动后重新进入世界/重新加载区块才会应用到已存在的苦力怕。整合包可把改好的文件放进 `defaultconfigs/`。
 
 ### 列表写法
 
@@ -89,10 +118,10 @@
 | `tech_machines_enabled` | `true` | 是否炸科技模组机器 |
 | `redstone_enabled` | `true` | 是否炸红石元件 |
 | `extra_blocks_enabled` | `true` | 是否启用 `extra_blocks` |
-| `search_radius` | `16` | 横向搜索半径（格，1–64） |
-| `search_vertical_range` | `8` | 纵向搜索范围（脚下 ±N 格，0–32） |
+| `search_radius` | `48` | 横向搜索半径（格，1–128；按已加载区块扫描） |
+| `search_vertical_range` | `24` | 纵向搜索范围（脚下 ±N 格，0–64） |
 | `detonation_distance` | `2.5` | 距离目标多近时点燃引信（格，1.0–4.0；原版爆炸半径 3） |
-| `path_blocked_detonation` | `true` | 路线阻塞时是否原地立即引爆清路 |
+| `path_blocked_detonation` | `true` | 路线阻塞时是否原地立即引爆清路（方块与生物目标共用） |
 | `path_blocked_ticks` | `30` | 连续卡住多少 tick 判定为阻塞（5–200） |
 | `scan_interval_ticks` | `20` | 无目标时两次搜索的间隔（tick，5–200） |
 | `container_blocks` | 见下 | 玩家放置时会被记录为容器的方块列表 |
@@ -109,9 +138,19 @@
 | `villagers_enabled` | `true` | 是否启用村民类目标 |
 | `golems_enabled` | `true` | 是否启用魔像类目标 |
 | `extra_entities_enabled` | `true` | 是否启用 `extra_entities` |
+| `entity_search_radius` | `48` | 生物目标搜索距离/隔墙锁定距离（格，8–128；影响跟随距离与寻路上限） |
 | `villager_entities` | `["minecraft:villager"]` | 村民类目标实体列表 |
 | `golem_entities` | `["minecraft:iron_golem", "*:copper_golem"]` | 魔像类目标实体列表 |
 | `extra_entities` | `[]` | 额外自定义实体目标 |
+
+#### `[siege_escalation]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `loot_chest_enabled` | `true` | 战利品箱子围攻升级（方案 1，见上） |
+| `entity_enabled` | `true` | 生物围攻升级（方案 1，按生物 UUID，见上） |
+| `radius_per_level` | `1` | 每级增加的爆炸半径（格，1–10；加在苦力怕基础 `explosionRadius` 上，高压翻倍仍生效） |
+| `max_level` | `5` | 围攻等级上限（0–20；设为 0 等同关闭升级，最高基础半径 = 3 + 5×1 = 8） |
 
 #### `[flee]`
 
@@ -131,17 +170,19 @@
 - **`tech_machine_blocks`**：通配 `*:*_factory`、`*:machine_*`、`*:*_machine`，以及 Mekanism、Create、Immersive Engineering、AE2、Industrial Foregoing、Powah、Ender IO 的常见机器 ID。
   - 整合包里的其它科技模组建议把自己的机器 ID 加进这个列表，或写成 `namespace:*` / `namespace:*_machine` 这类通配。
 - **`redstone_blocks`**：红石线/火把/中继器/比较器/红石块/红石灯/观察者/活塞/发射器/投掷器/漏斗/拉杆/阳光探测器/标靶/绊线钩/绊线/音符盒/幽匿感测体/校准幽匿感测体/陷阱箱，以及 `#minecraft:buttons`、`#minecraft:pressure_plates`。
-- **实体**：`minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`。
+- **实体**：`minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`（1.21.1 原版没有铜傀儡，通配符兼容添加铜傀儡的模组）。
 
 > 注意：不存在的 ID 和标签只是永不匹配，不会报错。默认通配规则（如 `*:*altar*`、`*:*_factory`）可能匹配到整合包里名字带 altar/factory/machine 的装饰性或结构方块；如果误伤，把对应通配项删掉，改成明确的 ID 列表即可。
 
 ## 兼容性与注意事项
 
-- **替换 `SwellGoal`**：为了让被追猎的村民/魔像目标能被贴近炸死，模组在苦力怕加入世界时移除原版 `SwellGoal` 并加入行为兼容的 `CreeperSwellGoal`（对玩家完全沿用原版逻辑）。若其它模组也替换/删除了 `SwellGoal`，最终效果取决于加载顺序，可能存在冲突。
+- **替换 `SwellGoal`**：为了让被追猎的非玩家目标能被贴近炸死并参与围攻升级，模组在苦力怕加入世界时移除原版 `SwellGoal` 并加入行为兼容的 `CreeperSwellGoal`。玩家目标沿用原版逻辑；非玩家目标会以不可熄灭的方式点燃引信并继续逼近。若其它模组也替换/删除了 `SwellGoal`，最终效果取决于加载顺序。
+- **跟随距离属性**：为了让 48 格（可配置到 128 格）的远距离寻路可用，模组在实体属性修改事件中把苦力怕构造时的 `FOLLOW_RANGE` 默认值设为 128（用于给寻路器分配足够的节点预算），并在苦力怕加入世界时把实际 `FOLLOW_RANGE` 设为 `max(search_radius, entity_search_radius)`。这会让**原版对玩家的索敌距离**也一起变远；不需要时可以调小这两个半径。
 - **服务端逻辑**：所有游戏逻辑只在服务端运行，客户端不装也能进服；但配置在服务端生成和读取。
 - **不绕过保护**：模组不修改领地/方块保护插件；如果服务器阻止爆炸破坏方块，苦力怕仍会尝试并可能在原地引爆。
-- **性能**：每个没有目标的苦力怕每个 `scan_interval_ticks` 扫描一次周围方块。大量苦力怕（如刷怪塔）场景建议调大 `scan_interval_ticks`、减小 `search_radius` / `search_vertical_range`，或关闭不需要的目标分类（`redstone_enabled` 等）。
+- **性能**：方块搜索只扫描已加载区块，按区块段调色板预检查；但把 `search_radius`、`search_vertical_range` 调得很大，或大量苦力怕同时无目标搜索时，仍会带来开销。可适当调大 `scan_interval_ticks`，或关闭不需要的分类。
 - **不追溯旧容器**：已有存档里此前放下的箱子不会被标记为"玩家放置"，只有安装模组后由玩家放置的容器才会。
+- **围攻等级是运行时状态**：战利品箱子按坐标、生物按 UUID 记录，服务器重启/重载世界后清零；爆炸威力提升是修改苦力怕的 `explosionRadius` 字段，高压苦力怕的原版翻倍仍会生效。
 - **连锁判定基于实际承受的爆炸伤害事件**：如果爆炸被其它模组整体取消，则不会触发连锁。
 
 ## 构建与运行
@@ -149,7 +190,7 @@
 需要 **JDK 21**（`JAVA_HOME` 指向 JDK 21）。
 
 ```bash
-# 构建发布 jar -> build/libs/creeperoptimizer-1.0.0.jar
+# 构建发布 jar -> build/libs/creeperoptimizer-1.1.0.jar
 ./gradlew build
 
 # 开发环境
@@ -163,21 +204,23 @@ Windows 使用 `gradlew.bat`。首次构建需要联网下载 NeoForge 21.1.80 �
 
 ```text
 src/main/java/io/github/zgxhzhr/creeperoptimizer/
-  CreeperOptimizer.java          模组入口（注册配置与事件）
+  CreeperOptimizer.java          模组入口（注册配置、跟随距离属性默认值、事件）
   Config.java                    ModConfigSpec 与默认列表
   TargetRules.java               编译后的目标规则（方块/实体、容器判定）
   BlockRule.java / EntityRule.java  ID、标签、通配符匹配
-  CreeperGoals.java              给苦力怕安装 AI 目标
-  CreeperBlockTargetGoal.java    方块搜索、寻路、到达引爆、阻塞引爆
-  CreeperSwellGoal.java          兼容原版的膨胀 AI（非玩家目标贴近再炸）
+  CreeperGoals.java              给苦力怕安装 AI 目标、设置跟随距离
+  CreeperBlockTargetGoal.java    方块搜索（分块段扫描）、寻路、到达/阻塞引爆、箱子升级接入
+  CreeperEntityHuntGoal.java     隔墙锁定的生物追猎、寻路与阻塞引爆
+  CreeperSwellGoal.java          兼容原版的膨胀 AI（玩家原版行为；非玩家目标点燃引信+贴近+升级接入）
   FleePrimingCreeperGoal.java    同伴自爆时远离
   CreeperActions.java            瞬间引爆队列、原版爆炸调用
+  SiegeEscalation.java           战利品箱子/生物围攻等级与爆炸半径加成
   PlayerAggroTracker.java        玩家攻击记忆（逃跑豁免）
   PlayerPlacedContainerTracker.java  玩家放置容器的存档记录
   CreeperEvents.java             事件监听
 src/main/resources/META-INF/
   neoforge.mods.toml             模组元数据
-  accesstransformer.cfg          放宽 Creeper#explodeCreeper() 访问级别
+  accesstransformer.cfg          放宽 Creeper#explodeCreeper() 与 explosionRadius 访问级别
 ```
 
 ## 许可证

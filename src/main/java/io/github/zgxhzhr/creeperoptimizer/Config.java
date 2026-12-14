@@ -195,9 +195,16 @@ public final class Config {
     public static final ModConfigSpec.BooleanValue VILLAGERS_ENABLED;
     public static final ModConfigSpec.BooleanValue GOLEMS_ENABLED;
     public static final ModConfigSpec.BooleanValue EXTRA_ENTITIES_ENABLED;
+    public static final ModConfigSpec.IntValue ENTITY_SEARCH_RADIUS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> VILLAGER_ENTITIES;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> GOLEM_ENTITIES;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> EXTRA_ENTITIES;
+
+    // [siege_escalation]
+    public static final ModConfigSpec.BooleanValue LOOT_CHEST_ESCALATION_ENABLED;
+    public static final ModConfigSpec.BooleanValue ENTITY_ESCALATION_ENABLED;
+    public static final ModConfigSpec.IntValue ESCALATION_RADIUS_PER_LEVEL;
+    public static final ModConfigSpec.IntValue ESCALATION_MAX_LEVEL;
 
     // [flee]
     public static final ModConfigSpec.BooleanValue FLEE_ENABLED;
@@ -245,11 +252,11 @@ public final class Config {
                 .comment("是否启用 extra_blocks 里的自定义方块目标。")
                 .define("extra_blocks_enabled", true);
         SEARCH_RADIUS = builder
-                .comment("苦力怕寻找目标方块的横向搜索半径（方块）。")
-                .defineInRange("search_radius", 16, 1, 64);
+                .comment("苦力怕寻找目标方块的横向搜索半径（方块）。按已加载的区块段扫描，范围内没有加载的区块不会被强行加载。")
+                .defineInRange("search_radius", 48, 1, 128);
         SEARCH_VERTICAL_RANGE = builder
                 .comment("苦力怕寻找目标方块的纵向搜索范围（目标方块相对苦力怕脚下 ±N 格）。")
-                .defineInRange("search_vertical_range", 8, 0, 32);
+                .defineInRange("search_vertical_range", 24, 0, 64);
         DETONATION_DISTANCE = builder
                 .comment("苦力怕走到距离目标多近时点燃自己（方块）。原版爆炸半径为 3，建议 2.0-2.5。")
                 .defineInRange("detonation_distance", 2.5D, 1.0D, 4.0D);
@@ -301,6 +308,24 @@ public final class Config {
         EXTRA_ENTITIES = builder
                 .comment("额外的自定义实体目标。支持实体 ID、#标签 和 * 通配符。")
                 .defineList("extra_entities", List.of(), Config::newEntityEntry, Config::isValidListEntry);
+        ENTITY_SEARCH_RADIUS = builder
+                .comment("苦力怕追猎实体的搜索距离（格）。苦力怕的跟随距离会自动提升为 search_radius 与 entity_search_radius 中的较大值，所以原版对玩家的索敌距离和寻路范围也会一起变远。")
+                .defineInRange("entity_search_radius", 48, 8, 128);
+        builder.pop();
+
+        builder.push("siege_escalation");
+        LOOT_CHEST_ESCALATION_ENABLED = builder
+                .comment("战利品箱子围攻升级：目标是战利品箱子时，第一只苦力怕使用原威力；如果爆炸没能摧毁该箱子，该箱子的围攻等级 +1，下一只来炸它的苦力怕爆炸半径按等级提升（有上限）。箱子被摧毁后等级清零，之后恢复原威力。")
+                .define("loot_chest_enabled", true);
+        ENTITY_ESCALATION_ENABLED = builder
+                .comment("生物围攻升级：当苦力怕追猎配置的生物（村民/魔像等，含隔墙锁定和路径阻塞引爆）时，如果爆炸没能杀死该生物，该生物的围攻等级 +1，下一只来炸它的苦力怕爆炸半径按等级提升（有上限）。生物死亡后等级清零，之后恢复原威力。")
+                .define("entity_enabled", true);
+        ESCALATION_RADIUS_PER_LEVEL = builder
+                .comment("每提升一级增加的爆炸半径（格）。原版苦力怕爆炸半径是 3，高压苦力怕的原版翻倍仍然生效。")
+                .defineInRange("radius_per_level", 1, 1, 10);
+        ESCALATION_MAX_LEVEL = builder
+                .comment("围攻等级上限（0 = 不提升威力）。默认 5 级，即最高 +5 格基础爆炸半径。")
+                .defineInRange("max_level", 5, 0, 20);
         builder.pop();
 
         builder.push("flee");

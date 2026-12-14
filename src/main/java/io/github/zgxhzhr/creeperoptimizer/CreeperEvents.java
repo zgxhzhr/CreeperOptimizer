@@ -17,6 +17,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -114,25 +115,47 @@ public final class CreeperEvents {
         if (tracker.isMarked(pos)) {
             tracker.unmark(pos);
         }
+        SiegeEscalation.forgetChest(level, pos);
     }
 
-    /** Forgets tracked containers destroyed by explosions (including creeper explosions). */
+    /**
+     * Forgets tracked containers destroyed by explosions (including creeper explosions), records
+     * loot-chest / creature siege explosions for end-of-tick resolution, and clears chest
+     * escalation for chests destroyed by any explosion.
+     */
     @SubscribeEvent
     public void onExplosionDetonate(ExplosionEvent.Detonate event) {
-        if (!(event.getLevel() instanceof ServerLevel level)) {
-            return;
-        }
-        List<BlockPos> affected = event.getAffectedBlocks();
-        if (!affected.isEmpty()) {
-            PlayerPlacedContainerTracker.get(level).unmarkAll(affected);
+        if (event.getLevel() instanceof ServerLevel level) {
+            Entity source = event.getExplosion().getDirectSourceEntity();
+            if (source instanceof Creeper creeper) {
+                SiegeEscalation.onExplosion(level, creeper);
+            }
+            List<BlockPos> affected = event.getAffectedBlocks();
+            if (!affected.isEmpty()) {
+                PlayerPlacedContainerTracker.get(level).unmarkAll(affected);
+                SiegeEscalation.forgetChests(level, affected);
+            }
         }
     }
 
-    /** Runs queued chain detonations safely after the level has finished ticking entities. */
+    /** Clears creature siege escalation when the hunted creature dies. */
+    @SubscribeEvent
+    public void onLivingDeath(LivingDeathEvent event) {
+        if (event.getEntity().level() instanceof ServerLevel level) {
+            SiegeEscalation.forgetEntity(level, event.getEntity().getUUID());
+        }
+    }
+
+    /**
+     * Runs queued chain / blocked-route detonations safely after the level has finished ticking
+     * entities, then resolves siege escalation once those explosions have destroyed blocks and
+     * applied damage. Creepers igniting on the next tick therefore already see the updated level.
+     */
     @SubscribeEvent
     public void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel() instanceof ServerLevel level) {
             CreeperActions.processPendingDetonations(level);
+            SiegeEscalation.resolvePending(level);
         }
     }
 
@@ -153,6 +176,7 @@ public final class CreeperEvents {
     public void onServerStopped(ServerStoppedEvent event) {
         CreeperActions.clear();
         PlayerAggroTracker.clear();
+        SiegeEscalation.clear();
     }
 
     private static void markIfTrackedContainer(ServerLevel level, BlockPos pos, BlockState state) {

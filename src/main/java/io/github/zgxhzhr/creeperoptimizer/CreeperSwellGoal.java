@@ -16,9 +16,10 @@ import net.minecraft.world.entity.player.Player;
  * Replacement for vanilla's {@code SwellGoal}.
  *
  * <p>Player targets behave exactly like vanilla (stop at ~3 blocks and swell). For hunted
- * non-player targets (villagers, golems, extra configured entities) the creeper keeps closing
- * the distance while its fuse burns, so the blast lands close enough to actually destroy the
- * target instead of merely grazing it at the vanilla 3-block trigger radius.</p>
+ * non-player targets (villagers, golems, extra configured entities) the creeper commits its fuse
+ * (like flint-and-steel ignition), keeps closing the distance while the fuse burns and applies
+ * creature siege escalation, so the blast lands close enough to actually destroy the target
+ * instead of merely grazing it at the vanilla 3-block trigger radius.</p>
  */
 public final class CreeperSwellGoal extends Goal {
     /** 1.2 blocks: at this distance a normal creeper blast reliably kills a 20 HP villager. */
@@ -27,6 +28,7 @@ public final class CreeperSwellGoal extends Goal {
     private final Creeper creeper;
     @Nullable
     private LivingEntity target;
+    private boolean chasing;
 
     public CreeperSwellGoal(Creeper creeper) {
         this.creeper = creeper;
@@ -43,14 +45,29 @@ public final class CreeperSwellGoal extends Goal {
     public void start() {
         LivingEntity living = this.creeper.getTarget();
         this.target = living;
+        this.chasing = false;
         if (living == null || living instanceof Player) {
             this.creeper.getNavigation().stop();
+            return;
+        }
+        if (this.creeper.isIgnited()) {
+            // Fuse was already committed by the block goal, a player, or another source.
+            this.creeper.getNavigation().stop();
+            return;
+        }
+        if (this.creeper.distanceToSqr(living) < 9.0D) {
+            if (TargetRules.current().isTargetEntity(living.getType())) {
+                SiegeEscalation.prepareEntity(this.creeper, living);
+            }
+            this.chasing = true;
+            this.creeper.ignite();
         }
     }
 
     @Override
     public void stop() {
         this.target = null;
+        this.chasing = false;
     }
 
     @Override
@@ -67,13 +84,18 @@ public final class CreeperSwellGoal extends Goal {
         if (this.creeper.distanceToSqr(this.target) > 49.0D
                 || !this.creeper.getSensing().hasLineOfSight(this.target)) {
             this.creeper.setSwellDir(-1);
+            if (this.chasing) {
+                this.creeper.getNavigation().stop();
+            }
             return;
         }
 
-        if (!(this.target instanceof Player) && this.creeper.distanceToSqr(this.target) > CLOSE_RANGE_SQR) {
-            this.creeper.getNavigation().moveTo(this.target, 1.0D);
-        } else {
-            this.creeper.getNavigation().stop();
+        if (this.chasing) {
+            if (this.creeper.distanceToSqr(this.target) > CLOSE_RANGE_SQR) {
+                this.creeper.getNavigation().moveTo(this.target, 1.0D);
+            } else {
+                this.creeper.getNavigation().stop();
+            }
         }
         this.creeper.setSwellDir(1);
     }

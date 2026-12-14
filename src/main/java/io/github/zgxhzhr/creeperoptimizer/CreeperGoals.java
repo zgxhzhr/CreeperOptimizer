@@ -8,6 +8,8 @@ package io.github.zgxhzhr.creeperoptimizer;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.SwellGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Creeper;
@@ -26,6 +28,14 @@ public final class CreeperGoals {
             return;
         }
 
+        // Extend follow range to cover both block scanning and creature hunting. This also raises
+        // the range of vanilla's player target goal and the path finder's reach.
+        int searchRange = Math.max(Config.SEARCH_RADIUS.get(), Config.ENTITY_SEARCH_RADIUS.get());
+        AttributeInstance followRange = creeper.getAttribute(Attributes.FOLLOW_RANGE);
+        if (followRange != null) {
+            followRange.setBaseValue(searchRange);
+        }
+
         // Replace vanilla SwellGoal with a variant that walks closer to hunted non-player targets
         // while the fuse burns. Player targets keep exact vanilla behaviour.
         creeper.goalSelector.removeAllGoals(goal -> goal instanceof SwellGoal);
@@ -39,6 +49,10 @@ public final class CreeperGoals {
         // player gets close / the fuse is lit. Above MeleeAttackGoal (4) and random stroll (5),
         // so block sabotage takes precedence over chasing entities across the map.
         creeper.goalSelector.addGoal(3, new CreeperBlockTargetGoal(creeper));
+        // Priority 3 (after the block goal): creature targets behind walls get chased and detonated
+        // against the obstacle when the path is blocked. Close-range fusing is handled by the
+        // swell goal above.
+        creeper.goalSelector.addGoal(3, new CreeperEntityHuntGoal(creeper));
 
         // Priority 3 on the target selector: vanilla player target (1) and HurtByTarget (2) win.
         creeper.targetSelector.addGoal(3, new ConfigEntityTargetGoal(creeper));
@@ -50,8 +64,15 @@ public final class CreeperGoals {
      */
     private static final class ConfigEntityTargetGoal extends NearestAttackableTargetGoal<LivingEntity> {
         ConfigEntityTargetGoal(Creeper creeper) {
-            super(creeper, LivingEntity.class, 10, true, false,
+            super(creeper, LivingEntity.class, 10, false, false,
                     target -> target != creeper && TargetRules.current().isTargetEntity(target.getType()));
+            // Configured creatures may be hunted through walls.
+            this.targetConditions.ignoreLineOfSight();
+        }
+
+        @Override
+        protected double getFollowDistance() {
+            return Config.ENTITY_SEARCH_RADIUS.get();
         }
 
         @Override
