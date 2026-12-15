@@ -1,6 +1,6 @@
 # Creeper Optimizer（苦力怕优化）
 
-面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破所有箱子/容器与建筑目标（含耕地、村民工作方块、床）、隔墙锁定生物并在路线被堵死时原地开洞；对**每个目标**独立累积围猎等级，爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。
+面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破所有箱子/容器与建筑目标（含耕地、村民工作方块、床）、隔墙锁定生物并在路线被堵死时原地开洞；对**每个目标**独立累积围猎等级，爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。苦力怕伤/杀村民还会把村民声望记到附近剩余苦力怕身上，铁傀儡据此追打低声望苦力怕。
 
 - **许可证**：MPL-2.0（Mozilla Public License 2.0）
 - **包名**：`io.github.zgxhzhr.creeperoptimizer`
@@ -8,7 +8,7 @@
 - **当前版本**：1.0.0（尚未正式发布，仓库不提供 Release）
 - **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
 
-> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of all containers/chests, altars, tech machines, redstone, farmland, villager workstations and beds, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (every target's explosion radius rises each time it survives an attack and resets when it is destroyed / killed), squad fleeing for block sieges with ally blast protection, and no-flee / sympathetic chain detonations when hunting creatures. Everything is controlled by `config/creeperoptimizer-common.toml`.
+> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of all containers/chests, altars, tech machines, redstone, farmland, villager workstations and beds, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (every target's explosion radius rises each time it survives an attack and resets when it is destroyed / killed), squad fleeing for block sieges with ally blast protection, no-flee / sympathetic chain detonations when hunting creatures, and villager-reputation blame on remaining creepers so iron golems attack hostile creepers. Everything is controlled by `config/creeperoptimizer-common.toml`.
 
 ## 功能
 
@@ -85,6 +85,13 @@
   3. 下一只来炸它的苦力怕（无论阻塞引爆还是近身引爆）爆炸半径 + `radius_per_level` × 当前等级，最高 `max_level` 级；
   4. 该生物**死亡**后它的围攻等级清零，后续恢复原威力。
   - 第一只苦力怕被墙挡住在墙外引爆时，只要墙后的生物还活着，下一只就会带着更高一级的爆炸威力来炸墙/炸生物。
+
+### 6. 苦力怕的村民声望与铁傀儡攻击
+
+- 复用原版村民声望系统（村民的 `GossipContainer`）：苦力怕爆炸**伤害村民**时，受伤村民会给附近“**剩余苦力怕**”（未被炸死、仍存活的其它苦力怕）记 `MINOR_NEGATIVE` 25（加权 -25）；**炸死村民**时，附近目击村民（默认 16 格内）会给附近剩余苦力怕记 `MAJOR_NEGATIVE` 25（加权 -125）。
+- 声望直接记在苦力怕的 UUID 上，所以**后来新生成的苦力怕不会被追溯**；被记声望的苦力怕会随原版机制衰减/传播。
+- 铁傀儡原本的目标选择明确排除了 `Creeper`；模组给铁傀儡增加了一个类似原版 `DefendVillageTargetGoal` 的目标：附近（默认 10×8×10 格范围）有村民，且任一村民对某只苦力怕的声望 ≤ `golem_attack_threshold`（默认 -100，与原版玩家阈值一致）时，铁傀儡会锁定并攻击这只**苦力怕类实体**（含子类）。
+- 只有被记了负声望的苦力怕会被铁傀儡当作敌人；没有参与伤害村民的普通苦力怕不会被无差别攻击。
 
 ## 配置文件
 
@@ -177,6 +184,16 @@
 | `non_creature_explosion_damage_reduction` | `0.9` | 非生物目标（方块围猎）爆炸对其它苦力怕的伤害减免比例（0–1） |
 | `non_creature_explosion_max_damage` | `4.0` | 减免后其它苦力怕单次受到的非生物目标爆炸伤害上限（点；低于 10 连锁阈值和 20 生命值） |
 
+#### `[creeper_reputation]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `enabled` | `true` | 是否启用苦力怕的村民声望机制及铁傀儡攻击 |
+| `blame_remaining_radius` | `24.0` | 受伤/死亡村民周围多少格内的剩余苦力怕会被记负声望（1–128） |
+| `witness_radius` | `16.0` | 炸死村民时，周围多少格内的其它村民作为目击者记录负声望（1–64） |
+| `golem_attack_threshold` | `-100` | 铁傀儡攻击苦力怕的村民声望阈值（-1000–0；原版玩家阈值 -100） |
+| `golem_search_radius` | `10.0` | 铁傀儡检查附近村民与低声望苦力怕的横向范围（4–32；纵向固定 ±8） |
+
 ### 默认内置列表摘要
 
 完整默认值见生成后的配置文件，这里列出摘要：
@@ -234,6 +251,9 @@ src/main/java/io/github/zgxhzhr/creeperoptimizer/
   CreeperSwellGoal.java          兼容原版的膨胀 AI（玩家原版行为；非玩家目标点燃引信+贴近+升级接入）
   FleePrimingCreeperGoal.java    同伴自爆时远离
   CreeperActions.java            瞬间引爆队列、原版爆炸调用
+  CreeperReputation.java         苦力怕伤/杀村民时给剩余苦力怕记村民负声望
+  IronGolemGoals.java            给铁傀儡安装低声望苦力怕索敌
+  DefendVillageFromCreepersGoal.java  铁傀儡按村民声望判断并攻击苦力怕类实体
   SiegeEscalation.java           所有目标（方块/生物）的围猎等级与爆炸半径加成
   PlayerAggroTracker.java        玩家攻击记忆（逃跑豁免）
   CreeperEvents.java             事件监听

@@ -9,7 +9,9 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -29,8 +31,12 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 public final class CreeperEvents {
     @SubscribeEvent
     public void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (event.getLevel() instanceof ServerLevel && event.getEntity() instanceof Creeper creeper) {
-            CreeperGoals.ensureInstalled(creeper);
+        if (event.getLevel() instanceof ServerLevel) {
+            if (event.getEntity() instanceof Creeper creeper) {
+                CreeperGoals.ensureInstalled(creeper);
+            } else if (event.getEntity() instanceof IronGolem golem) {
+                IronGolemGoals.ensureInstalled(golem);
+            }
         }
     }
 
@@ -86,17 +92,27 @@ public final class CreeperEvents {
         if (!Config.ENABLED.get() || event.getEntity().level().isClientSide) {
             return;
         }
-        if (!(event.getEntity() instanceof Player) || !(event.getNewDamage() > 0.0F)) {
+        if (!(event.getNewDamage() > 0.0F)) {
             return;
         }
-        Entity direct = event.getSource().getDirectEntity();
-        if (direct instanceof Creeper creeper) {
-            PlayerAggroTracker.recordPlayerHit(creeper);
+        if (event.getEntity() instanceof Player) {
+            Entity direct = event.getSource().getDirectEntity();
+            if (direct instanceof Creeper creeper) {
+                PlayerAggroTracker.recordPlayerHit(creeper);
+                return;
+            }
+            Entity indirect = event.getSource().getEntity();
+            if (indirect instanceof Creeper creeper) {
+                PlayerAggroTracker.recordPlayerHit(creeper);
+            }
             return;
         }
-        Entity indirect = event.getSource().getEntity();
-        if (indirect instanceof Creeper creeper) {
-            PlayerAggroTracker.recordPlayerHit(creeper);
+        if (event.getEntity() instanceof Villager villager
+                && event.getEntity().level() instanceof ServerLevel level) {
+            Creeper sourceCreeper = CreeperActions.creeperExplosionSource(event.getSource());
+            if (sourceCreeper != null) {
+                CreeperReputation.onVillagerDamaged(level, villager, sourceCreeper);
+            }
         }
     }
 

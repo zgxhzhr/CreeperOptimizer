@@ -247,6 +247,13 @@ public final class Config {
     public static final ModConfigSpec.DoubleValue NON_CREATURE_EXPLOSION_DAMAGE_REDUCTION;
     public static final ModConfigSpec.DoubleValue NON_CREATURE_EXPLOSION_MAX_DAMAGE;
 
+    // [creeper_reputation]
+    public static final ModConfigSpec.BooleanValue CREEPER_REPUTATION_ENABLED;
+    public static final ModConfigSpec.DoubleValue CREEPER_BLAME_RADIUS;
+    public static final ModConfigSpec.DoubleValue CREEPER_WITNESS_RADIUS;
+    public static final ModConfigSpec.IntValue GOLEM_ATTACK_THRESHOLD;
+    public static final ModConfigSpec.DoubleValue GOLEM_SEARCH_RADIUS;
+
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
@@ -401,6 +408,24 @@ public final class Config {
         NON_CREATURE_EXPLOSION_MAX_DAMAGE = builder
                 .comment("上述减免后，其它苦力怕单次受到的非生物目标爆炸伤害上限（点）。默认 4.0，低于 10 点连锁阈值和 20 点生命值，即使高等级/高压爆炸也不会误杀或引发殉爆；设为 0 表示伤害上限为 0。")
                 .defineInRange("non_creature_explosion_max_damage", 4.0D, 0.0D, 100.0D);
+        builder.pop();
+
+        builder.push("creeper_reputation");
+        CREEPER_REPUTATION_ENABLED = builder
+                .comment("把玩家的村民声望机制引入苦力怕：苦力怕爆炸伤害/杀死村民时，把负声望（原版 GossipType：击杀 MAJOR_NEGATIVE 25，伤害 MINOR_NEGATIVE 25）记到附近“剩余的苦力怕”UUID 上，记在村民的声望表里；铁傀儡会像对待低声望玩家一样攻击低声望的苦力怕。")
+                .define("enabled", true);
+        CREEPER_BLAME_RADIUS = builder
+                .comment("爆炸中心/受伤村民周围多少格内的“剩余苦力怕”会被记负声望（默认 24 格）。")
+                .defineInRange("blame_remaining_radius", 24.0D, 1.0D, 128.0D);
+        CREEPER_WITNESS_RADIUS = builder
+                .comment("苦力怕炸死村民时，周围多少格内的其它村民会作为目击者记下对剩余苦力怕的负声望（默认 16 格）。非致命伤害只由受伤村民自己记 MINOR_NEGATIVE。")
+                .defineInRange("witness_radius", 16.0D, 1.0D, 64.0D);
+        GOLEM_ATTACK_THRESHOLD = builder
+                .comment("铁傀儡攻击苦力怕的村民声望阈值：附近任一村民对某只苦力怕的声望 ≤ 该值时，铁傀儡将其视为敌人（原版玩家阈值是 -100；默认 -100）。")
+                .defineInRange("golem_attack_threshold", -100, -1000, 0);
+        GOLEM_SEARCH_RADIUS = builder
+                .comment("铁傀儡检查附近村民与低声望苦力怕的横向范围（格，默认 10，纵向固定 ±8，与原版保卫村庄逻辑一致）。")
+                .defineInRange("golem_search_radius", 10.0D, 4.0D, 32.0D);
         builder.pop();
 
         SPEC = builder.build();

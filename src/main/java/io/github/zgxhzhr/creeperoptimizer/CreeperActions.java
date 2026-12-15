@@ -97,6 +97,25 @@ public final class CreeperActions {
         return source instanceof Creeper && source != victim;
     }
 
+    /**
+     * Returns the creeper responsible when {@code source} is a creeper explosion, or null
+     * otherwise. Direct source wins (the exploding creeper); indirect covers TNT ignited by a
+     * creeper, but only if the damage itself is explosion damage.
+     */
+    @Nullable
+    public static Creeper creeperExplosionSource(DamageSource source) {
+        if (!source.is(DamageTypeTags.IS_EXPLOSION)) {
+            return null;
+        }
+        if (source.getDirectEntity() instanceof Creeper creeper) {
+            return creeper;
+        }
+        if (source.getEntity() instanceof Creeper creeper) {
+            return creeper;
+        }
+        return null;
+    }
+
     /** Schedules the vanilla creeper explosion at the end of the current level tick. */
     public static void queueInstantDetonation(ServerLevel level, Creeper creeper) {
         PENDING_DETONATIONS.computeIfAbsent(level, ignored -> new HashSet<>()).add(creeper.getId());
