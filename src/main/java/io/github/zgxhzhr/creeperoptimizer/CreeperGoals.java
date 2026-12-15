@@ -63,9 +63,12 @@ public final class CreeperGoals {
      * target/swell behaviour. Skips scanning entirely while entity targeting is disabled.
      */
     private static final class ConfigEntityTargetGoal extends NearestAttackableTargetGoal<LivingEntity> {
+        private final Creeper creeper;
+
         ConfigEntityTargetGoal(Creeper creeper) {
             super(creeper, LivingEntity.class, 10, false, false,
                     target -> target != creeper && TargetRules.current().isTargetEntity(target.getType()));
+            this.creeper = creeper;
             // Configured creatures may be hunted through walls.
             this.targetConditions.ignoreLineOfSight();
         }
@@ -79,6 +82,7 @@ public final class CreeperGoals {
         public boolean canUse() {
             return Config.ENABLED.get()
                     && Config.ENTITY_TARGETS_ENABLED.get()
+                    && !CreeperActions.inSpawnGrace(this.creeper)
                     && TargetRules.current().hasEntityTargets()
                     && super.canUse();
         }

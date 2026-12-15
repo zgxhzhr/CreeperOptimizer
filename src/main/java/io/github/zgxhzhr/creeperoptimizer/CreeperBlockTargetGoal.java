@@ -61,6 +61,9 @@ public final class CreeperBlockTargetGoal extends Goal {
         if (!this.creeper.isAlive() || CreeperActions.isPriming(this.creeper)) {
             return false;
         }
+        if (CreeperActions.inSpawnGrace(this.creeper)) {
+            return false;
+        }
         if (this.target != null && this.rules != null) {
             BlockState state = level.getBlockState(this.target);
             if (this.rules.isStillTarget(level, this.target, state)) {
@@ -222,13 +225,15 @@ public final class CreeperBlockTargetGoal extends Goal {
 
     private void onRouteBlocked(ServerLevel level) {
         if (Config.PATH_BLOCKED_DETONATION.get()) {
+            this.detonating = true;
+            this.creeper.getNavigation().stop();
             if (this.target != null
                     && TargetRules.isLootContainer(level, this.target, level.getBlockState(this.target))) {
                 SiegeEscalation.prepareLootChest(this.creeper, this.target);
             }
-            this.detonating = true;
-            this.creeper.getNavigation().stop();
-            CreeperActions.queueInstantDetonation(level, this.creeper);
+            // Prime the fuse instead of exploding silently on the spot. The creeper hisses and
+            // swells for the vanilla fuse duration, which also lets nearby squadmates flee.
+            this.creeper.ignite();
         } else {
             // Give up on this target and retry after a normal scan interval.
             this.target = null;

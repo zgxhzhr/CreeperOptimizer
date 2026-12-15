@@ -168,6 +168,7 @@ public final class Config {
     public static final ModConfigSpec.BooleanValue ENABLED;
     public static final ModConfigSpec.BooleanValue CHAIN_REACTION_ENABLED;
     public static final ModConfigSpec.DoubleValue CHAIN_REACTION_THRESHOLD;
+    public static final ModConfigSpec.IntValue SPAWN_GRACE_TICKS;
 
     // [block_targets]
     public static final ModConfigSpec.BooleanValue BLOCK_TARGETS_ENABLED;
@@ -224,6 +225,9 @@ public final class Config {
         CHAIN_REACTION_THRESHOLD = builder
                 .comment("连锁引爆的伤害阈值（点）。伤害必须严格大于该值才会触发，默认 10.0。")
                 .defineInRange("chain_reaction_threshold", 10.0D, 0.0D, 1000.0D);
+        SPAWN_GRACE_TICKS = builder
+                .comment("新生成的苦力怕（刷怪蛋、/summon、自然生成）在加入世界后的前 N tick 内不会启动模组的自动索敌/自爆 AI，避免刚放下就因隔墙目标或阻塞路线直接爆炸。不影响连锁引爆、玩家激怒、打火石点燃等实际爆炸条件。0 = 关闭。")
+                .defineInRange("spawn_grace_ticks", 40, 0, 200);
         builder.pop();
 
         builder.push("block_targets");
@@ -261,10 +265,10 @@ public final class Config {
                 .comment("苦力怕走到距离目标多近时点燃自己（方块）。原版爆炸半径为 3，建议 2.0-2.5。")
                 .defineInRange("detonation_distance", 2.5D, 1.0D, 4.0D);
         PATH_BLOCKED_DETONATION = builder
-                .comment("前往目标的路线被阻塞（无路可走或卡住）时，苦力怕是否直接原地引爆来清路。")
+                .comment("前往目标的路线被阻塞（无路可走或卡住）时，苦力怕是否原地引燃引信（原版约 1.5 秒后爆炸，不再是无声瞬间爆炸）来清路。")
                 .define("path_blocked_detonation", true);
         PATH_BLOCKED_TICKS = builder
-                .comment("行进中连续卡住多少 tick 判定为路线阻塞并引爆（20 tick = 1 秒）。寻路完全无路可走时会立即引爆。")
+                .comment("行进中连续卡住多少 tick 判定为路线阻塞并引燃引信（20 tick = 1 秒）。寻路完全无路可走时会直接引燃引信。")
                 .defineInRange("path_blocked_ticks", 30, 5, 200);
         SCAN_INTERVAL_TICKS = builder
                 .comment("没有目标时，两次搜索目标方块之间的间隔（tick）。")

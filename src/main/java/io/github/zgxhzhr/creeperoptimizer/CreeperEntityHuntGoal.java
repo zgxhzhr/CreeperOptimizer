@@ -51,6 +51,9 @@ public final class CreeperEntityHuntGoal extends Goal {
         if (!this.creeper.isAlive() || CreeperActions.isPriming(this.creeper)) {
             return false;
         }
+        if (CreeperActions.inSpawnGrace(this.creeper)) {
+            return false;
+        }
         LivingEntity candidate = this.creeper.getTarget();
         if (candidate == null
                 || candidate == this.creeper
@@ -187,12 +190,13 @@ public final class CreeperEntityHuntGoal extends Goal {
 
     private void onRouteBlocked(ServerLevel level) {
         if (Config.PATH_BLOCKED_DETONATION.get()) {
+            this.detonating = true;
+            this.creeper.getNavigation().stop();
             if (this.target != null && TargetRules.current().isTargetEntity(this.target.getType())) {
                 SiegeEscalation.prepareEntity(this.creeper, this.target);
             }
-            this.detonating = true;
-            this.creeper.getNavigation().stop();
-            CreeperActions.queueInstantDetonation(level, this.creeper);
+            // Prime the fuse instead of exploding silently on the spot.
+            this.creeper.ignite();
         } else {
             this.target = null;
             this.creeper.getNavigation().stop();

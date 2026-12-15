@@ -38,7 +38,15 @@ public final class CreeperSwellGoal extends Goal {
     @Override
     public boolean canUse() {
         LivingEntity living = this.creeper.getTarget();
-        return this.creeper.getSwellDir() > 0 || living != null && this.creeper.distanceToSqr(living) < 9.0D;
+        if (this.creeper.getSwellDir() > 0) {
+            return true;
+        }
+        if (living != null
+                && !(living instanceof Player)
+                && CreeperActions.inSpawnGrace(this.creeper)) {
+            return false;
+        }
+        return living != null && this.creeper.distanceToSqr(living) < 9.0D;
     }
 
     @Override

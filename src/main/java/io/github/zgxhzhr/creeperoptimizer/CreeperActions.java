@@ -37,6 +37,15 @@ public final class CreeperActions {
     }
 
     /**
+     * Freshly spawned creepers do not start the mod's auto-target / auto-detonation AI for a
+     * short grace period. Vanilla aggro, chain reactions and manual ignition are unaffected.
+     */
+    public static boolean inSpawnGrace(Creeper creeper) {
+        int graceTicks = Config.SPAWN_GRACE_TICKS.get();
+        return graceTicks > 0 && creeper.tickCount < graceTicks;
+    }
+
+    /**
      * True when the damage source is an explosion whose direct or indirect source is a creeper
      * other than the victim.
      */
