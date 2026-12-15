@@ -5,7 +5,7 @@
 - **许可证**：MPL-2.0（Mozilla Public License 2.0）
 - **包名**：`io.github.zgxhzhr.creeperoptimizer`
 - **Mod ID**：`creeperoptimizer`
-- **当前版本**：1.0.0（尚未正式发布，仓库不提供 Release）
+- **当前版本**：1.0.0（已发布：[GitHub Releases](https://github.com/zgxhzhr/CreeperOptimizer/releases)）
 - **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
 
 > English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of all containers/chests, altars, tech machines, redstone, farmland, villager workstations and beds, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (every target's explosion radius rises each time it survives an attack and resets when it is destroyed / killed), squad fleeing for block sieges with ally blast protection, no-flee / sympathetic chain detonations when hunting creatures, and villager-reputation blame on remaining creepers so iron golems attack hostile creepers. Everything is controlled by `config/creeperoptimizer-common.toml`.
