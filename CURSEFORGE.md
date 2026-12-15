@@ -1,4 +1,4 @@
-# Creeper Optimizer
+# Creeper Tactical Overhaul
 
 **A tactical creeper overhaul for Minecraft 1.21.1 (NeoForge).**
 
@@ -189,7 +189,7 @@ Default target coverage includes all vanilla chests/barrels/shulker boxes, all v
 ---
 ---
 
-# Creeper Optimizer（苦力怕优化）
+# 苦力怕战术优化升级（Creeper Tactical Overhaul）
 
 **面向 Minecraft 1.21.1（NeoForge）的苦力怕战术增强模组。**
 
