@@ -1,6 +1,6 @@
 # Creeper Optimizer（苦力怕优化）
 
-面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破箱子与建筑目标、隔墙锁定生物并在路线被堵死时原地开洞；围攻战利品箱子或生物时爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。
+面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破所有箱子/容器与建筑目标、隔墙锁定生物并在路线被堵死时原地开洞；对**每个目标**独立累积围猎等级，爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。
 
 - **许可证**：MPL-2.0（Mozilla Public License 2.0）
 - **包名**：`io.github.zgxhzhr.creeperoptimizer`
@@ -8,7 +8,7 @@
 - **当前版本**：1.0.0（尚未正式发布，仓库不提供 Release）
 - **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
 
-> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of loot / player-placed containers, altars, tech machines and redstone, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (explosion radius rises each time a loot chest or hunted creature survives, resets when it is destroyed / killed) and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
+> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of all containers/chests, altars, tech machines, redstone, farmland and villager workstations, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (every target's explosion radius rises each time it survives an attack and resets when it is destroyed / killed) and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
 
 ## 功能
 
@@ -30,11 +30,10 @@
 
 苦力怕会周期性搜索周围的目标方块，寻路接近后点燃引信（原版 30 tick 引信）。
 
-- **优先级**：`prefer_special_containers = true`（默认）时，**战利品箱子 / 玩家放置的容器**优先于其它一切方块目标，即使容器更远；否则所有目标按距离最近选择。
-- **战利品箱子**：方块实体是 `RandomizableContainerBlockEntity` 且 `getLootTable() != null`（支持原版与模组容器），通过区块的方块实体表查找。玩家打开取走战利品后战利品表被清空，不再算战利品箱子。
-- **玩家放置的容器**：玩家放置 `container_blocks` 中的方块时记录位置（每个维度单独保存在 `data/creeperoptimizer_player_placed_containers.dat`），被玩家破坏或被爆炸摧毁时移除。**只记录安装模组之后玩家放置的容器**，不追溯存档里已有的箱子。
-- **其它方块目标**：法阵/祭坛、科技模组机器、红石元件、额外自定义方块，四类可分别开关，默认全部启用。
-- **目标失效**（被其它苦力怕炸掉、被玩家挖掉、战利品被取走等）会自动重新搜索。
+- **优先级**：`prefer_special_containers = true`（默认）时，**所有箱子 / 容器**优先于其它一切方块与生物目标，即使容器更远；否则所有目标按距离最近选择。
+- **所有箱子 / 容器**（`containers_enabled = true` 默认）：不再区分战利品箱子、玩家放置或自然生成的普通箱子，只要方块匹配 `container_blocks` 就会被当作优先目标。默认列表：`minecraft:chest`、`minecraft:trapped_chest`、`minecraft:barrel`、`#c:chests`、`#c:barrels`、`#minecraft:shulker_boxes`（涵盖原版箱子、陷阱箱、木桶、潜影盒与带常见标签的模组箱子/木桶）。另外，任意方块实体为 `RandomizableContainerBlockEntity` 且带非空战利品表的容器（包括未打标签的模组容器）也会被识别为优先目标。
+- **其它方块目标**：法阵/祭坛、科技模组机器、红石元件、**耕地**、**村民的工作方块**、额外自定义方块，各类可分别开关，默认全部启用。
+- **目标失效**（被其它苦力怕炸掉、被玩家挖掉等）会自动重新搜索。
 
 **路线被阻塞时的行为**：
 
@@ -45,17 +44,17 @@
    - 连续 `path_blocked_ticks`（默认 30 tick）几乎没有位移（被挡住/卡住）。
 3. `path_blocked_detonation = true`（默认）时**原地引燃引信**（原版 30 tick 嘶嘶膨胀后爆炸，不再是无声瞬间爆炸），炸开障碍，让后面的苦力怕能继续去炸箱子等目标；设为 `false` 则放弃当前目标，等一个搜索间隔后重试。
 
-#### 战利品箱子围攻升级（方案 1）
+#### 围猎爆炸升级（每个目标独立，方案 1）
 
-按**每个战利品箱子**独立记录围攻等级：
+**所有目标**（所有容器/箱子、法阵、科技机器、红石、耕地、村民工作方块、额外方块、生物）都各自独立记录围猎等级：
 
-1. 第 1 只来炸该箱子的苦力怕使用**原版爆炸半径**（基础 3，高压仍翻倍；被阻挡时也会正常引爆）。
-2. 爆炸结束后，如果该箱子**仍未被摧毁**（仍是带战利品表的箱子），该箱子的围攻等级 **+1**。
-3. 下一只来炸该箱子的苦力怕，爆炸半径在基础值上 **+ `radius_per_level` × 当前等级**（默认每级 +1 格，最高 5 级 → 最大基础半径 8）。如果还没炸毁，结束后再 +1，逐级递增。
-4. 一旦该箱子被摧毁（或被取走战利品/被其它方式移除），它的围攻等级**清零**，之后所有爆炸回到原版威力。新放的箱子按位置记录，同级位置的新箱子会重新从 0 开始。
-5. 围攻等级是运行时状态（按维度 + 箱子坐标记录，服务器停止/重载后清零）。
+1. 第 1 只来攻击该目标的苦力怕使用**原版爆炸半径**（基础 3，高压仍翻倍；被阻挡时也会正常引爆后结算）。
+2. 爆炸结束后，如果该目标**仍然存活**（方块目标还在原位且仍是合法目标；生物目标还活着），该目标的围猎等级 **+1**。
+3. 下一只来攻击该目标的苦力怕，爆炸半径在基础值上 **+ `radius_per_level` × 当前等级**（默认每级 +1 格，最高 5 级 → 最大基础半径 8）。如果还没摧毁/击杀，结束后再 +1，逐级递增。
+4. 一旦该目标方块被摧毁（变为空气/不再是合法目标）或生物被击杀，它的围猎等级**清零**，之后所有爆炸回到原版威力。同一位置重新放置的新目标方块会重新从 0 级开始。
+5. 围攻等级是运行时状态：方块目标按维度 + 坐标记录，生物目标按 UUID 记录；服务器停止/重载后清零。
 
-> 只对**战利品箱子**生效；玩家放置的普通容器、法阵、机器、红石等其它方块目标不参与威力升级。
+> 例：墙后的目标（箱子、工作方块、机器、红石、村民……）让第 1 只苦力怕在墙外引信引爆但没伤到目标 → 目标等级 +1；第 2 只苦力怕带着 +1 级爆炸半径来炸，若仍未毁则继续 +2、+3……直到目标被摧毁后清零。
 
 ### 4. 同伴自爆时远离（攻击玩家时例外）
 
@@ -76,7 +75,7 @@
 - **近身引爆**：进入 3 格后由 `CreeperSwellGoal` 接管：
   - 非玩家目标：直接**点燃引信（不可熄灭的已点燃状态，类似打火石）**并继续逼近到约 1.2 格再停下，保证爆炸能真正击杀村民/重创魔像；
   - 玩家目标：完全沿用原版行为（3 格内停下膨胀、丢失视线/目标过远会熄灭引信）。
-- **生物围攻升级**：与战利品箱子相同的方案 1，按**每个生物 UUID** 独立记录围攻等级：
+- **生物围猎升级**：与方块目标相同的方案 1，按**每个生物 UUID** 独立记录围攻等级：
   1. 第 1 只来炸该生物的苦力怕使用原版爆炸半径；
   2. 爆炸后该生物**仍存活** → 该生物的围攻等级 +1；
   3. 下一只来炸它的苦力怕（无论阻塞引爆还是近身引爆）爆炸半径 + `radius_per_level` × 当前等级，最高 `max_level` 级；
@@ -114,11 +113,12 @@
 |---|---|---|
 | `block_targets_enabled` | `true` | 是否启用主动爆破方块 |
 | `prefer_special_containers` | `true` | 特殊容器是否优先于更近的其它方块目标 |
-| `loot_containers_enabled` | `true` | 是否把带战利品表的容器作为优先目标 |
-| `player_placed_containers_enabled` | `true` | 是否把玩家放置的容器作为优先目标 |
+| `containers_enabled` | `true` | 是否把所有箱子/容器作为优先目标（匹配 `container_blocks` 的方块 + 任何带战利品表的容器） |
 | `altars_enabled` | `true` | 是否炸法阵/祭坛/仪式方块 |
 | `tech_machines_enabled` | `true` | 是否炸科技模组机器 |
 | `redstone_enabled` | `true` | 是否炸红石元件 |
+| `farmland_enabled` | `true` | 是否炸毁耕地（见 `farmland_blocks`） |
+| `workstations_enabled` | `true` | 是否炸毁村民的工作方块（见 `workstation_blocks`） |
 | `extra_blocks_enabled` | `true` | 是否启用 `extra_blocks` |
 | `search_radius` | `48` | 横向搜索半径（格，1–128；按已加载区块扫描） |
 | `search_vertical_range` | `24` | 纵向搜索范围（脚下 ±N 格，0–64） |
@@ -126,10 +126,12 @@
 | `path_blocked_detonation` | `true` | 路线阻塞时是否原地引燃引信（约 1.5 秒后爆炸）清路（方块与生物目标共用） |
 | `path_blocked_ticks` | `30` | 连续卡住多少 tick 判定为阻塞（5–200） |
 | `scan_interval_ticks` | `20` | 无目标时两次搜索的间隔（tick，5–200） |
-| `container_blocks` | 见下 | 玩家放置时会被记录为容器的方块列表 |
+| `container_blocks` | 见下 | 箱子/容器方块列表 |
 | `altar_blocks` | 见下 | 法阵/祭坛/仪式方块列表 |
 | `tech_machine_blocks` | 见下 | 科技模组机器列表 |
 | `redstone_blocks` | 见下 | 红石元件列表 |
+| `farmland_blocks` | 见下 | 耕地列表 |
+| `workstation_blocks` | 见下 | 村民工作方块列表 |
 | `extra_blocks` | `[]` | 额外自定义方块目标 |
 
 #### `[entity_targets]`
@@ -149,8 +151,7 @@
 
 | 键 | 默认值 | 说明 |
 |---|---|---|
-| `loot_chest_enabled` | `true` | 战利品箱子围攻升级（方案 1，见上） |
-| `entity_enabled` | `true` | 生物围攻升级（方案 1，按生物 UUID，见上） |
+| `enabled` | `true` | 是否启用所有目标的围猎爆炸升级（方案 1，见上） |
 | `radius_per_level` | `1` | 每级增加的爆炸半径（格，1–10；加在苦力怕基础 `explosionRadius` 上，高压翻倍仍生效） |
 | `max_level` | `5` | 围攻等级上限（0–20；设为 0 等同关闭升级，最高基础半径 = 3 + 5×1 = 8） |
 
@@ -166,12 +167,14 @@
 
 完整默认值见生成后的配置文件，这里列出摘要：
 
-- **`container_blocks`**：`minecraft:chest`、`minecraft:trapped_chest`、`minecraft:barrel`、`#c:chests`、`#c:barrels`
+- **`container_blocks`**：`minecraft:chest`、`minecraft:trapped_chest`、`minecraft:barrel`、`#c:chests`、`#c:barrels`、`#minecraft:shulker_boxes`（所有原版箱子/陷阱箱/木桶/潜影盒及常见标签的模组箱子/木桶）
 - **`altar_blocks`**：`*:*altar*`、`*:ritual_brazier`、`*:enchanting_apparatus`、`*:arcane_core`、`*:imbuement_chamber`、`*:runic_altar`、`*:terra_plate`、`*:alchemy_catalyst`、`*:apothecary_*`、`*:soulforge`、`*:alchemytable`、`*:spirit_crucible`、`*:cursed_infuser`
   - 覆盖 Ars Nouveau、Blood Magic、Botania、Malum、Goety 等常见法阵/祭坛/仪式方块，并用通配符兜底其它带 `altar` 的方块。
 - **`tech_machine_blocks`**：通配 `*:*_factory`、`*:machine_*`、`*:*_machine`，以及 Mekanism、Create、Immersive Engineering、AE2、Industrial Foregoing、Powah、Ender IO 的常见机器 ID。
   - 整合包里的其它科技模组建议把自己的机器 ID 加进这个列表，或写成 `namespace:*` / `namespace:*_machine` 这类通配。
 - **`redstone_blocks`**：红石线/火把/中继器/比较器/红石块/红石灯/观察者/活塞/发射器/投掷器/漏斗/拉杆/阳光探测器/标靶/绊线钩/绊线/音符盒/幽匿感测体/校准幽匿感测体/陷阱箱，以及 `#minecraft:buttons`、`#minecraft:pressure_plates`。
+- **`farmland_blocks`**：`minecraft:farmland`、`*:farmland`（默认包含原版耕地及名字以 `farmland` 结尾的模组耕地）。
+- **`workstation_blocks`**：全部原版村民工作站点——`minecraft:composter`（堆肥桶/农民）、`minecraft:barrel`（木桶/渔夫）、`minecraft:smoker`（烟熏炉/屠夫）、`minecraft:blast_furnace`（高炉/盔甲匠）、`minecraft:cartography_table`（制图台/制图师）、`minecraft:fletching_table`（制箭台/制箭师）、`minecraft:grindstone`（砂轮/武器匠）、`minecraft:lectern`（讲台/图书管理员）、`minecraft:loom`（织布机/牧羊人）、`minecraft:smithing_table`（锻造台/工具匠）、`minecraft:stonecutter`（切石机/石匠）、`minecraft:brewing_stand`（酿造台/牧师）、`#minecraft:cauldrons`（炼药锅/皮匠），以及 `minecraft:barrel` 同时也是容器列表成员。
 - **实体**：`minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`（1.21.1 原版没有铜傀儡，通配符兼容添加铜傀儡的模组）。
 
 > 注意：不存在的 ID 和标签只是永不匹配，不会报错。默认通配规则（如 `*:*altar*`、`*:*_factory`）可能匹配到整合包里名字带 altar/factory/machine 的装饰性或结构方块；如果误伤，把对应通配项删掉，改成明确的 ID 列表即可。
@@ -183,8 +186,7 @@
 - **服务端逻辑**：所有游戏逻辑只在服务端运行，客户端不装也能进服；但配置在服务端生成和读取。
 - **不绕过保护**：模组不修改领地/方块保护插件；如果服务器阻止爆炸破坏方块，苦力怕仍会尝试并可能在原地引爆。
 - **性能**：方块搜索只扫描已加载区块，按区块段调色板预检查；但把 `search_radius`、`search_vertical_range` 调得很大，或大量苦力怕同时无目标搜索时，仍会带来开销。可适当调大 `scan_interval_ticks`，或关闭不需要的分类。
-- **不追溯旧容器**：已有存档里此前放下的箱子不会被标记为"玩家放置"，只有安装模组后由玩家放置的容器才会。
-- **围攻等级是运行时状态**：战利品箱子按坐标、生物按 UUID 记录，服务器重启/重载世界后清零；爆炸威力提升是修改苦力怕的 `explosionRadius` 字段，高压苦力怕的原版翻倍仍会生效。
+- **围攻等级是运行时状态**：每个方块目标按坐标、每个生物按 UUID 记录，服务器重启/重载世界后清零；爆炸威力提升是修改苦力怕的 `explosionRadius` 字段，高压苦力怕的原版翻倍仍会生效。
 - **连锁判定基于实际承受的爆炸伤害事件**：如果爆炸被其它模组整体取消，则不会触发连锁。
 - **刚用刷怪蛋放下就爆炸？** 旧版里“隔墙锁定 + 无路可走瞬间引爆”会让刚放下的苦力怕在目标（例如墙后的村民/魔像、或箱子/红石）不可达时立刻引爆。现在加入了 2 秒生成宽限期，并且阻塞路线改为先点燃引信（有嘶嘶声和膨胀过程）再爆炸；如果宽限期后附近确实存在隔墙的合法目标且路线仍被堵死，苦力怕依然会按设计去炸开障碍。
 
@@ -217,9 +219,8 @@ src/main/java/io/github/zgxhzhr/creeperoptimizer/
   CreeperSwellGoal.java          兼容原版的膨胀 AI（玩家原版行为；非玩家目标点燃引信+贴近+升级接入）
   FleePrimingCreeperGoal.java    同伴自爆时远离
   CreeperActions.java            瞬间引爆队列、原版爆炸调用
-  SiegeEscalation.java           战利品箱子/生物围攻等级与爆炸半径加成
+  SiegeEscalation.java           所有目标（方块/生物）的围猎等级与爆炸半径加成
   PlayerAggroTracker.java        玩家攻击记忆（逃跑豁免）
-  PlayerPlacedContainerTracker.java  玩家放置容器的存档记录
   CreeperEvents.java             事件监听
 src/main/resources/META-INF/
   neoforge.mods.toml             模组元数据

@@ -11,10 +11,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -86,42 +84,19 @@ public final class CreeperEvents {
         }
     }
 
-    /** Records containers placed by players so creepers can single them out. */
-    @SubscribeEvent
-    public void onEntityPlace(BlockEvent.EntityPlaceEvent event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof Player)) {
-            return;
-        }
-        if (!(event.getLevel() instanceof ServerLevel level)) {
-            return;
-        }
-        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
-            for (BlockSnapshot snapshot : multi.getReplacedBlockSnapshots()) {
-                markIfTrackedContainer(level, snapshot.getPos(), snapshot.getCurrentState());
-            }
-        } else {
-            markIfTrackedContainer(level, event.getPos(), event.getPlacedBlock());
-        }
-    }
-
-    /** Forgets tracked containers broken by players. */
+    /** Forgets block siege escalation when a target block is broken by a player. */
     @SubscribeEvent
     public void onBlockBreak(BlockEvent.BreakEvent event) {
         if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)) {
             return;
         }
         BlockPos pos = event.getPos();
-        PlayerPlacedContainerTracker tracker = PlayerPlacedContainerTracker.get(level);
-        if (tracker.isMarked(pos)) {
-            tracker.unmark(pos);
-        }
-        SiegeEscalation.forgetChest(level, pos);
+        SiegeEscalation.forgetBlock(level, pos);
     }
 
     /**
-     * Forgets tracked containers destroyed by explosions (including creeper explosions), records
-     * loot-chest / creature siege explosions for end-of-tick resolution, and clears chest
-     * escalation for chests destroyed by any explosion.
+     * Records block / creature siege explosions for end-of-tick resolution and clears block
+     * escalation for target blocks destroyed by any explosion.
      */
     @SubscribeEvent
     public void onExplosionDetonate(ExplosionEvent.Detonate event) {
@@ -132,8 +107,7 @@ public final class CreeperEvents {
             }
             List<BlockPos> affected = event.getAffectedBlocks();
             if (!affected.isEmpty()) {
-                PlayerPlacedContainerTracker.get(level).unmarkAll(affected);
-                SiegeEscalation.forgetChests(level, affected);
+                SiegeEscalation.forgetBlocks(level, affected);
             }
         }
     }
@@ -179,9 +153,4 @@ public final class CreeperEvents {
         SiegeEscalation.clear();
     }
 
-    private static void markIfTrackedContainer(ServerLevel level, BlockPos pos, BlockState state) {
-        if (TargetRules.current().isTrackedContainer(state)) {
-            PlayerPlacedContainerTracker.get(level).mark(pos.immutable());
-        }
-    }
 }

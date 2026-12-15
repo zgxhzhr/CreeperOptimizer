@@ -217,9 +217,7 @@ public final class CreeperBlockTargetGoal extends Goal {
     private void ignite(ServerLevel level, BlockPos pos) {
         this.detonating = true;
         this.creeper.getNavigation().stop();
-        if (TargetRules.isLootContainer(level, pos, level.getBlockState(pos))) {
-            SiegeEscalation.prepareLootChest(this.creeper, pos);
-        }
+        SiegeEscalation.prepareBlock(this.creeper, pos);
         this.creeper.ignite();
     }
 
@@ -227,9 +225,8 @@ public final class CreeperBlockTargetGoal extends Goal {
         if (Config.PATH_BLOCKED_DETONATION.get()) {
             this.detonating = true;
             this.creeper.getNavigation().stop();
-            if (this.target != null
-                    && TargetRules.isLootContainer(level, this.target, level.getBlockState(this.target))) {
-                SiegeEscalation.prepareLootChest(this.creeper, this.target);
+            if (this.target != null) {
+                SiegeEscalation.prepareBlock(this.creeper, this.target);
             }
             // Prime the fuse instead of exploding silently on the spot. The creeper hisses and
             // swells for the vanilla fuse duration, which also lets nearby squadmates flee.
@@ -251,8 +248,9 @@ public final class CreeperBlockTargetGoal extends Goal {
 
     /**
      * Scans loaded chunks within the configured radius. Each chunk's block entities are checked for
-     * unlooted loot containers; block targets (player-placed containers, altars, machines, redstone,
-     * extras) are found section by section using palette checks so empty terrain stays cheap.
+     * loot containers; block targets (all containers/chests, altars, machines, redstone, farmland,
+     * workstations, extras) are found section by section using palette checks so empty terrain
+     * stays cheap. Containers are preferred when enabled, even if another target is closer.
      * Special containers are preferred when enabled, even if another target is closer.
      */
     @Nullable
@@ -267,15 +265,14 @@ public final class CreeperBlockTargetGoal extends Goal {
         int maxY = Math.min(level.getMaxBuildHeight() - 1, originY + verticalRange);
         Vec3 center = this.creeper.position();
         boolean preferSpecial = Config.PREFER_SPECIAL_CONTAINERS.get();
-        boolean lootEnabled = currentRules.lootContainersEnabled();
-        boolean scanPlayerContainers = currentRules.scansPlayerPlacedContainers();
-        if (!lootEnabled && !scanPlayerContainers && !currentRules.hasOtherBlockTargets()) {
+        boolean scanContainerBlocks = currentRules.scansContainerBlocks();
+        boolean scanLootContainers = currentRules.scansLootContainers();
+        if (!scanContainerBlocks && !scanLootContainers && !currentRules.hasOtherBlockTargets()) {
             return null;
         }
 
-        PlayerPlacedContainerTracker tracker = scanPlayerContainers ? PlayerPlacedContainerTracker.get(level) : null;
-        Predicate<BlockState> sectionFilter = scanPlayerContainers
-                ? state -> currentRules.isTrackedContainer(state) || currentRules.isOtherTarget(state)
+        Predicate<BlockState> sectionFilter = scanContainerBlocks
+                ? state -> currentRules.isContainerBlock(state) || currentRules.isOtherTarget(state)
                 : currentRules::isOtherTarget;
         int radiusSqr = radius * radius;
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -301,7 +298,7 @@ public final class CreeperBlockTargetGoal extends Goal {
                 }
 
                 // Loot containers are found through the chunk's block entity map (cheap and complete).
-                if (lootEnabled) {
+                if (scanLootContainers) {
                     for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
                         if (!(entry.getValue() instanceof RandomizableContainerBlockEntity container)
                                 || container.getLootTable() == null) {
@@ -362,11 +359,7 @@ public final class CreeperBlockTargetGoal extends Goal {
                                 if (state.isAir()) {
                                     continue;
                                 }
-                                boolean special = false;
-                                if (scanPlayerContainers && currentRules.isTrackedContainer(state)) {
-                                    cursor.set(gx, gy, gz);
-                                    special = tracker != null && tracker.isMarked(cursor);
-                                }
+                                boolean special = scanContainerBlocks && currentRules.isContainerBlock(state);
                                 boolean other = !special && currentRules.isOtherTarget(state);
                                 if (!special && !other) {
                                     continue;

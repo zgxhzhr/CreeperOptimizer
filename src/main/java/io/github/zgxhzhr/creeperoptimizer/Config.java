@@ -20,7 +20,8 @@ public final class Config {
             "minecraft:trapped_chest",
             "minecraft:barrel",
             "#c:chests",
-            "#c:barrels"
+            "#c:barrels",
+            "#minecraft:shulker_boxes"
     );
 
     private static final List<String> DEFAULT_ALTAR_BLOCKS = List.of(
@@ -153,6 +154,27 @@ public final class Config {
             "#minecraft:pressure_plates"
     );
 
+    private static final List<String> DEFAULT_FARMLAND_BLOCKS = List.of(
+            "minecraft:farmland",
+            "*:farmland"
+    );
+
+    private static final List<String> DEFAULT_WORKSTATION_BLOCKS = List.of(
+            "minecraft:composter",
+            "minecraft:barrel",
+            "minecraft:smoker",
+            "minecraft:blast_furnace",
+            "minecraft:cartography_table",
+            "minecraft:fletching_table",
+            "minecraft:grindstone",
+            "minecraft:lectern",
+            "minecraft:loom",
+            "minecraft:smithing_table",
+            "minecraft:stonecutter",
+            "minecraft:brewing_stand",
+            "#minecraft:cauldrons"
+    );
+
     private static final List<String> DEFAULT_VILLAGER_ENTITIES = List.of(
             "minecraft:villager"
     );
@@ -173,11 +195,12 @@ public final class Config {
     // [block_targets]
     public static final ModConfigSpec.BooleanValue BLOCK_TARGETS_ENABLED;
     public static final ModConfigSpec.BooleanValue PREFER_SPECIAL_CONTAINERS;
-    public static final ModConfigSpec.BooleanValue LOOT_CONTAINERS_ENABLED;
-    public static final ModConfigSpec.BooleanValue PLAYER_PLACED_CONTAINERS_ENABLED;
+    public static final ModConfigSpec.BooleanValue CONTAINERS_ENABLED;
     public static final ModConfigSpec.BooleanValue ALTARS_ENABLED;
     public static final ModConfigSpec.BooleanValue TECH_MACHINES_ENABLED;
     public static final ModConfigSpec.BooleanValue REDSTONE_ENABLED;
+    public static final ModConfigSpec.BooleanValue FARMLAND_ENABLED;
+    public static final ModConfigSpec.BooleanValue WORKSTATIONS_ENABLED;
     public static final ModConfigSpec.BooleanValue EXTRA_BLOCKS_ENABLED;
     public static final ModConfigSpec.IntValue SEARCH_RADIUS;
     public static final ModConfigSpec.IntValue SEARCH_VERTICAL_RANGE;
@@ -189,6 +212,8 @@ public final class Config {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> ALTAR_BLOCKS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> TECH_MACHINE_BLOCKS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REDSTONE_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> FARMLAND_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> WORKSTATION_BLOCKS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> EXTRA_BLOCKS;
 
     // [entity_targets]
@@ -202,8 +227,7 @@ public final class Config {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> EXTRA_ENTITIES;
 
     // [siege_escalation]
-    public static final ModConfigSpec.BooleanValue LOOT_CHEST_ESCALATION_ENABLED;
-    public static final ModConfigSpec.BooleanValue ENTITY_ESCALATION_ENABLED;
+    public static final ModConfigSpec.BooleanValue SIEGE_ESCALATION_ENABLED;
     public static final ModConfigSpec.IntValue ESCALATION_RADIUS_PER_LEVEL;
     public static final ModConfigSpec.IntValue ESCALATION_MAX_LEVEL;
 
@@ -235,14 +259,11 @@ public final class Config {
                 .comment("是否让苦力怕主动寻找并炸毁方块目标。")
                 .define("block_targets_enabled", true);
         PREFER_SPECIAL_CONTAINERS = builder
-                .comment("是否把战利品箱子 / 玩家放置的容器排在其他方块目标之前（即使容器更远）。")
+                .comment("是否把箱子 / 容器排在其他方块与生物目标之前（即使容器更远）。")
                 .define("prefer_special_containers", true);
-        LOOT_CONTAINERS_ENABLED = builder
-                .comment("是否把带有战利品表的容器（任意模组的 RandomizableContainerBlockEntity）作为优先目标。")
-                .define("loot_containers_enabled", true);
-        PLAYER_PLACED_CONTAINERS_ENABLED = builder
-                .comment("是否把玩家放置的容器（见 container_blocks）作为优先目标。只记录安装模组后玩家放置的容器。")
-                .define("player_placed_containers_enabled", true);
+        CONTAINERS_ENABLED = builder
+                .comment("是否把所有箱子 / 容器作为优先目标：匹配 container_blocks 的方块（默认所有原版箱子、陷阱箱、木桶、潜影盒及常见模组箱子标签），以及任意带战利品表的 RandomizableContainerBlockEntity。")
+                .define("containers_enabled", true);
         ALTARS_ENABLED = builder
                 .comment("是否炸毁法阵 / 祭坛 / 仪式方块（见 altar_blocks）。")
                 .define("altars_enabled", true);
@@ -252,6 +273,12 @@ public final class Config {
         REDSTONE_ENABLED = builder
                 .comment("是否炸毁红石元件（见 redstone_blocks）。")
                 .define("redstone_enabled", true);
+        FARMLAND_ENABLED = builder
+                .comment("是否炸毁耕地（见 farmland_blocks）。")
+                .define("farmland_enabled", true);
+        WORKSTATIONS_ENABLED = builder
+                .comment("是否炸毁村民的工作方块（见 workstation_blocks）。")
+                .define("workstations_enabled", true);
         EXTRA_BLOCKS_ENABLED = builder
                 .comment("是否启用 extra_blocks 里的自定义方块目标。")
                 .define("extra_blocks_enabled", true);
@@ -274,7 +301,7 @@ public final class Config {
                 .comment("没有目标时，两次搜索目标方块之间的间隔（tick）。")
                 .defineInRange("scan_interval_ticks", 20, 5, 200);
         CONTAINER_BLOCKS = builder
-                .comment("哪些方块算作“容器”，用于记录玩家放置的容器。支持方块 ID、#标签 和 * 通配符。")
+                .comment("哪些方块算作箱子 / 容器目标。支持方块 ID、#标签 和 * 通配符；默认包含原版与常见的所有箱子/木桶/潜影盒。")
                 .defineList("container_blocks", DEFAULT_CONTAINER_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
         ALTAR_BLOCKS = builder
                 .comment("法阵 / 祭坛 / 仪式方块列表。支持方块 ID、#标签 和 * 通配符；不存在的 ID 会被忽略。")
@@ -285,6 +312,12 @@ public final class Config {
         REDSTONE_BLOCKS = builder
                 .comment("红石元件列表。支持方块 ID、#标签 和 * 通配符。")
                 .defineList("redstone_blocks", DEFAULT_REDSTONE_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        FARMLAND_BLOCKS = builder
+                .comment("耕地列表。支持方块 ID、#标签 和 * 通配符；默认包含原版耕地及名字以 farmland 结尾的模组耕地。")
+                .defineList("farmland_blocks", DEFAULT_FARMLAND_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        WORKSTATION_BLOCKS = builder
+                .comment("村民工作方块列表。支持方块 ID、#标签 和 * 通配符；默认包含全部原版村民工作站点。")
+                .defineList("workstation_blocks", DEFAULT_WORKSTATION_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
         EXTRA_BLOCKS = builder
                 .comment("额外的自定义方块目标。支持方块 ID、#标签 和 * 通配符。")
                 .defineList("extra_blocks", List.of(), Config::newBlockEntry, Config::isValidListEntry);
@@ -318,12 +351,9 @@ public final class Config {
         builder.pop();
 
         builder.push("siege_escalation");
-        LOOT_CHEST_ESCALATION_ENABLED = builder
-                .comment("战利品箱子围攻升级：目标是战利品箱子时，第一只苦力怕使用原威力；如果爆炸没能摧毁该箱子，该箱子的围攻等级 +1，下一只来炸它的苦力怕爆炸半径按等级提升（有上限）。箱子被摧毁后等级清零，之后恢复原威力。")
-                .define("loot_chest_enabled", true);
-        ENTITY_ESCALATION_ENABLED = builder
-                .comment("生物围攻升级：当苦力怕追猎配置的生物（村民/魔像等，含隔墙锁定和路径阻塞引爆）时，如果爆炸没能杀死该生物，该生物的围攻等级 +1，下一只来炸它的苦力怕爆炸半径按等级提升（有上限）。生物死亡后等级清零，之后恢复原威力。")
-                .define("entity_enabled", true);
+        SIEGE_ESCALATION_ENABLED = builder
+                .comment("每个目标独立的围猎升级：第一只攻击该目标的苦力怕使用原威力；如果爆炸没能摧毁方块目标/杀死生物目标，该目标的围攻等级 +1，下一只来炸它的苦力怕爆炸半径按等级提升（有上限）。目标被摧毁/击杀后等级清零，之后恢复原威力。适用于所有可配置目标（容器、法阵、机器、红石、耕地、工作方块、额外方块、生物）。")
+                .define("enabled", true);
         ESCALATION_RADIUS_PER_LEVEL = builder
                 .comment("每提升一级增加的爆炸半径（格）。原版苦力怕爆炸半径是 3，高压苦力怕的原版翻倍仍然生效。")
                 .defineInRange("radius_per_level", 1, 1, 10);

@@ -26,20 +26,22 @@ public final class TargetRules {
     private final BlockRule altarBlocks;
     private final BlockRule techMachineBlocks;
     private final BlockRule redstoneBlocks;
+    private final BlockRule farmlandBlocks;
+    private final BlockRule workstationBlocks;
     private final BlockRule extraBlocks;
     private final EntityRule targetEntities;
-    private final boolean lootContainersEnabled;
-    private final boolean playerPlacedContainersEnabled;
+    private final boolean containersEnabled;
 
     private TargetRules(Snapshot snapshot) {
         this.snapshot = snapshot;
-        this.containerBlocks = BlockRule.compile(snapshot.containerBlocks);
+        this.containersEnabled = snapshot.containersEnabled;
+        this.containerBlocks = snapshot.containersEnabled ? BlockRule.compile(snapshot.containerBlocks) : BlockRule.empty();
         this.altarBlocks = snapshot.altarsEnabled ? BlockRule.compile(snapshot.altarBlocks) : BlockRule.empty();
         this.techMachineBlocks = snapshot.techMachinesEnabled ? BlockRule.compile(snapshot.techMachineBlocks) : BlockRule.empty();
         this.redstoneBlocks = snapshot.redstoneEnabled ? BlockRule.compile(snapshot.redstoneBlocks) : BlockRule.empty();
+        this.farmlandBlocks = snapshot.farmlandEnabled ? BlockRule.compile(snapshot.farmlandBlocks) : BlockRule.empty();
+        this.workstationBlocks = snapshot.workstationsEnabled ? BlockRule.compile(snapshot.workstationBlocks) : BlockRule.empty();
         this.extraBlocks = snapshot.extraBlocksEnabled ? BlockRule.compile(snapshot.extraBlocks) : BlockRule.empty();
-        this.lootContainersEnabled = snapshot.lootContainersEnabled;
-        this.playerPlacedContainersEnabled = snapshot.playerPlacedContainersEnabled;
 
         List<String> entityEntries = new ArrayList<>();
         if (snapshot.entityTargetsEnabled) {
@@ -73,8 +75,9 @@ public final class TargetRules {
         }
     }
 
+    /** Containers are the "special" priority targets (all chests / containers). */
     public boolean hasSpecialContainerTargets() {
-        return this.lootContainersEnabled || (this.playerPlacedContainersEnabled && !this.containerBlocks.isEmpty());
+        return this.containersEnabled;
     }
 
     public boolean hasBlockTargets() {
@@ -85,6 +88,8 @@ public final class TargetRules {
         return !this.altarBlocks.isEmpty()
                 || !this.techMachineBlocks.isEmpty()
                 || !this.redstoneBlocks.isEmpty()
+                || !this.farmlandBlocks.isEmpty()
+                || !this.workstationBlocks.isEmpty()
                 || !this.extraBlocks.isEmpty();
     }
 
@@ -92,13 +97,14 @@ public final class TargetRules {
         return !this.targetEntities.isEmpty();
     }
 
-    public boolean lootContainersEnabled() {
-        return this.lootContainersEnabled;
+    /** True when container blocks should be matched directly by block state during scans. */
+    public boolean scansContainerBlocks() {
+        return this.containersEnabled && !this.containerBlocks.isEmpty();
     }
 
-    /** True when player-placed containers are enabled and the container block list is non-empty. */
-    public boolean scansPlayerPlacedContainers() {
-        return this.playerPlacedContainersEnabled && !this.containerBlocks.isEmpty();
+    /** True when the chunk block-entity map should be scanned for loot-table containers. */
+    public boolean scansLootContainers() {
+        return this.containersEnabled;
     }
 
     /** Whether the block at {@code pos} is a container with an unlooted loot table. */
@@ -108,22 +114,26 @@ public final class TargetRules {
                 && container.getLootTable() != null;
     }
 
-    /** A loot-table container or a player-placed tracked container. */
-    public boolean isSpecialContainer(ServerLevel level, BlockPos pos, BlockState state) {
-        if (this.playerPlacedContainersEnabled
-                && !this.containerBlocks.isEmpty()
-                && this.containerBlocks.matches(state)
-                && PlayerPlacedContainerTracker.get(level).isMarked(pos)) {
-            return true;
-        }
-        return this.lootContainersEnabled && isLootContainer(level, pos, state);
+    /** Whether the block state matches the configured container block list (all chests by default). */
+    public boolean isContainerBlock(BlockState state) {
+        return !this.containerBlocks.isEmpty() && this.containerBlocks.matches(state);
     }
 
-    /** Altars, tech machines, redstone and extra blocks (not special containers). */
+    /** Any configured container block (all chests by default), or a loot-table container. */
+    public boolean isSpecialContainer(ServerLevel level, BlockPos pos, BlockState state) {
+        if (!this.containersEnabled) {
+            return false;
+        }
+        return this.isContainerBlock(state) || isLootContainer(level, pos, state);
+    }
+
+    /** Altars, tech machines, redstone, farmland, workstations and extra blocks. */
     public boolean isOtherTarget(BlockState state) {
         return (!this.altarBlocks.isEmpty() && this.altarBlocks.matches(state))
                 || (!this.techMachineBlocks.isEmpty() && this.techMachineBlocks.matches(state))
                 || (!this.redstoneBlocks.isEmpty() && this.redstoneBlocks.matches(state))
+                || (!this.farmlandBlocks.isEmpty() && this.farmlandBlocks.matches(state))
+                || (!this.workstationBlocks.isEmpty() && this.workstationBlocks.matches(state))
                 || (!this.extraBlocks.isEmpty() && this.extraBlocks.matches(state));
     }
 
@@ -135,9 +145,13 @@ public final class TargetRules {
         return isSpecialContainer(level, pos, state) || isOtherTarget(state);
     }
 
-    /** Whether a block placed by a player should be recorded as a tracked container. */
-    public boolean isTrackedContainer(BlockState state) {
-        return !this.containerBlocks.isEmpty() && this.containerBlocks.matches(state);
+    /** Whether a block position still counts as a siege-escalation target (used after explosions). */
+    public static boolean isSiegeTarget(ServerLevel level, BlockPos pos, @Nullable BlockState state) {
+        if (state == null || state.isAir()) {
+            return false;
+        }
+        TargetRules rules = current();
+        return rules.isSpecialContainer(level, pos, state) || rules.isOtherTarget(state);
     }
 
     public boolean isTargetEntity(EntityType<?> type) {
@@ -145,16 +159,19 @@ public final class TargetRules {
     }
 
     private record Snapshot(
-            boolean lootContainersEnabled,
-            boolean playerPlacedContainersEnabled,
+            boolean containersEnabled,
             boolean altarsEnabled,
             boolean techMachinesEnabled,
             boolean redstoneEnabled,
+            boolean farmlandEnabled,
+            boolean workstationsEnabled,
             boolean extraBlocksEnabled,
             List<? extends String> containerBlocks,
             List<? extends String> altarBlocks,
             List<? extends String> techMachineBlocks,
             List<? extends String> redstoneBlocks,
+            List<? extends String> farmlandBlocks,
+            List<? extends String> workstationBlocks,
             List<? extends String> extraBlocks,
             boolean entityTargetsEnabled,
             boolean villagersEnabled,
@@ -166,16 +183,19 @@ public final class TargetRules {
     ) {
         static Snapshot capture() {
             return new Snapshot(
-                    Config.LOOT_CONTAINERS_ENABLED.get(),
-                    Config.PLAYER_PLACED_CONTAINERS_ENABLED.get(),
+                    Config.CONTAINERS_ENABLED.get(),
                     Config.ALTARS_ENABLED.get(),
                     Config.TECH_MACHINES_ENABLED.get(),
                     Config.REDSTONE_ENABLED.get(),
+                    Config.FARMLAND_ENABLED.get(),
+                    Config.WORKSTATIONS_ENABLED.get(),
                     Config.EXTRA_BLOCKS_ENABLED.get(),
                     Config.CONTAINER_BLOCKS.get(),
                     Config.ALTAR_BLOCKS.get(),
                     Config.TECH_MACHINE_BLOCKS.get(),
                     Config.REDSTONE_BLOCKS.get(),
+                    Config.FARMLAND_BLOCKS.get(),
+                    Config.WORKSTATION_BLOCKS.get(),
                     Config.EXTRA_BLOCKS.get(),
                     Config.ENTITY_TARGETS_ENABLED.get(),
                     Config.VILLAGERS_ENABLED.get(),

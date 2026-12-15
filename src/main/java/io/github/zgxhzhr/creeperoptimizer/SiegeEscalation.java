@@ -22,28 +22,29 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Siege escalation for loot chests and hunted creatures.
+ * Per-target siege escalation for every kind of target (containers, altars, machines, redstone,
+ * farmland, workstations, extra blocks and hunted creatures).
  *
- * <p>Option-1 escalation: the first creeper attacking a target uses the normal explosion radius.
- * If the explosion does not destroy the loot chest / kill the creature, that target's siege level
- * increases by one and the next creeper gets {@code radius_per_level} extra explosion radius per
- * level (capped by {@code max_level}). Once the target is destroyed / killed, its level is removed
- * and later explosions use the normal radius again.</p>
+ * <p>The first creeper attacking a target uses the normal explosion radius. If the explosion does
+ * not destroy the target block / kill the creature, that target's siege level increases by one and
+ * the next creeper gets {@code radius_per_level} extra explosion radius per level (capped by
+ * {@code max_level}). Once the target is destroyed / killed, its level is removed and later
+ * explosions use the normal radius again.</p>
  *
- * <p>Escalation is tracked per target (loot chest position / creature UUID) and is runtime state
+ * <p>Escalation is tracked per target (block position / creature UUID) and is runtime state
  * (cleared when the server stops). The boost is applied by raising the creeper's
- * {@code explosionRadius} field before its fuse is lit or before a blocked-route detonation is
- * queued. Vanilla's powered-creeper doubling still applies on top.</p>
+ * {@code explosionRadius} field before its fuse is lit. Vanilla's powered-creeper doubling still
+ * applies on top.</p>
  */
 public final class SiegeEscalation {
-    private record PendingExplosion(@Nullable BlockPos chestPos, @Nullable LivingEntity entityTarget, int appliedLevel) {
+    private record PendingExplosion(@Nullable BlockPos blockPos, @Nullable LivingEntity entityTarget, int appliedLevel) {
     }
 
-    private record Resolution(@Nullable BlockPos chestPos, @Nullable LivingEntity entityTarget, int appliedLevel) {
+    private record Resolution(@Nullable BlockPos blockPos, @Nullable LivingEntity entityTarget, int appliedLevel) {
     }
 
-    /** Siege level per loot chest position, per level. */
-    private static final Map<ServerLevel, Map<BlockPos, Integer>> CHEST_LEVELS = new IdentityHashMap<>();
+    /** Siege level per target block position, per level. */
+    private static final Map<ServerLevel, Map<BlockPos, Integer>> BLOCK_LEVELS = new IdentityHashMap<>();
     /** Siege level per hunted creature UUID, per level. */
     private static final Map<ServerLevel, Map<UUID, Integer>> ENTITY_LEVELS = new IdentityHashMap<>();
     /** Creepers whose current explosion is targeting an escalating target. */
@@ -54,27 +55,27 @@ public final class SiegeEscalation {
     private SiegeEscalation() {
     }
 
-    /** Tags a creeper as exploding at a loot chest and boosts its radius for the current level. */
-    public static void prepareLootChest(Creeper creeper, BlockPos chestPos) {
-        if (!Config.LOOT_CHEST_ESCALATION_ENABLED.get() || !(creeper.level() instanceof ServerLevel level)) {
+    /** Tags a creeper as exploding at a target block and boosts its radius for the current level. */
+    public static void prepareBlock(Creeper creeper, BlockPos targetPos) {
+        if (!Config.SIEGE_ESCALATION_ENABLED.get() || !(creeper.level() instanceof ServerLevel level)) {
             return;
         }
         if (Config.ESCALATION_MAX_LEVEL.get() <= 0 || PENDING.containsKey(creeper)) {
             return;
         }
-        BlockPos key = chestPos.immutable();
+        BlockPos key = targetPos.immutable();
         BlockState state = level.getBlockState(key);
-        if (!TargetRules.isLootContainer(level, key, state)) {
+        if (!TargetRules.isSiegeTarget(level, key, state)) {
             return;
         }
-        int siegeLevel = currentChestLevel(level, key);
+        int siegeLevel = currentBlockLevel(level, key);
         PENDING.put(creeper, new PendingExplosion(key, null, siegeLevel));
         boostRadius(creeper, siegeLevel);
     }
 
     /** Tags a creeper as exploding at a hunted creature and boosts its radius for the current level. */
     public static void prepareEntity(Creeper creeper, LivingEntity target) {
-        if (!Config.ENTITY_ESCALATION_ENABLED.get() || !(creeper.level() instanceof ServerLevel level)) {
+        if (!Config.SIEGE_ESCALATION_ENABLED.get() || !(creeper.level() instanceof ServerLevel level)) {
             return;
         }
         if (Config.ESCALATION_MAX_LEVEL.get() <= 0 || PENDING.containsKey(creeper)) {
@@ -99,7 +100,7 @@ public final class SiegeEscalation {
         PendingExplosion pending = PENDING.remove(creeper);
         if (pending != null) {
             EXPLODED.computeIfAbsent(level, ignored -> new ArrayList<>())
-                    .add(new Resolution(pending.chestPos(), pending.entityTarget(), pending.appliedLevel()));
+                    .add(new Resolution(pending.blockPos(), pending.entityTarget(), pending.appliedLevel()));
         }
     }
 
@@ -114,36 +115,35 @@ public final class SiegeEscalation {
         }
         int maxLevel = Config.ESCALATION_MAX_LEVEL.get();
         for (Resolution resolution : resolutions) {
-            if (resolution.chestPos() != null) {
-                resolveChest(level, resolution.chestPos(), resolution.appliedLevel(), maxLevel);
+            if (resolution.blockPos() != null) {
+                resolveBlock(level, resolution.blockPos(), resolution.appliedLevel(), maxLevel);
             } else if (resolution.entityTarget() != null) {
                 resolveEntity(level, resolution.entityTarget(), resolution.appliedLevel(), maxLevel);
             }
         }
     }
 
-    private static void resolveChest(ServerLevel level, BlockPos chestPos, int appliedLevel, int maxLevel) {
-        BlockState state = level.getBlockState(chestPos);
-        boolean survived = Config.LOOT_CHEST_ESCALATION_ENABLED.get()
-                && TargetRules.isLootContainer(level, chestPos, state);
-        Map<BlockPos, Integer> levels = CHEST_LEVELS.get(level);
+    private static void resolveBlock(ServerLevel level, BlockPos pos, int appliedLevel, int maxLevel) {
+        BlockState state = level.getBlockState(pos);
+        boolean survived = Config.SIEGE_ESCALATION_ENABLED.get() && TargetRules.isSiegeTarget(level, pos, state);
+        Map<BlockPos, Integer> levels = BLOCK_LEVELS.get(level);
         if (survived && maxLevel > 0) {
             if (levels == null) {
-                levels = CHEST_LEVELS.computeIfAbsent(level, ignored -> new HashMap<>());
+                levels = BLOCK_LEVELS.computeIfAbsent(level, ignored -> new HashMap<>());
             }
             int next = Math.min(maxLevel, appliedLevel + 1);
-            int merged = Math.min(maxLevel, Math.max(levels.getOrDefault(chestPos, 0), next));
+            int merged = Math.min(maxLevel, Math.max(levels.getOrDefault(pos, 0), next));
             if (merged > 0) {
-                levels.put(chestPos, merged);
+                levels.put(pos, merged);
             }
         } else if (levels != null) {
-            levels.remove(chestPos);
-            removeIfEmpty(CHEST_LEVELS, level, levels);
+            levels.remove(pos);
+            removeIfEmpty(BLOCK_LEVELS, level, levels);
         }
     }
 
     private static void resolveEntity(ServerLevel level, LivingEntity target, int appliedLevel, int maxLevel) {
-        boolean survived = Config.ENTITY_ESCALATION_ENABLED.get()
+        boolean survived = Config.SIEGE_ESCALATION_ENABLED.get()
                 && target.isAlive()
                 && !target.isRemoved()
                 && target.level() == level;
@@ -164,24 +164,24 @@ public final class SiegeEscalation {
         }
     }
 
-    /** Forgets chest escalation when a loot chest is destroyed by something else. */
-    public static void forgetChest(ServerLevel level, BlockPos pos) {
-        Map<BlockPos, Integer> levels = CHEST_LEVELS.get(level);
+    /** Forgets block escalation when a target block is destroyed by something else. */
+    public static void forgetBlock(ServerLevel level, BlockPos pos) {
+        Map<BlockPos, Integer> levels = BLOCK_LEVELS.get(level);
         if (levels != null) {
             levels.remove(pos);
-            removeIfEmpty(CHEST_LEVELS, level, levels);
+            removeIfEmpty(BLOCK_LEVELS, level, levels);
         }
     }
 
-    public static void forgetChests(ServerLevel level, Collection<BlockPos> positions) {
-        Map<BlockPos, Integer> levels = CHEST_LEVELS.get(level);
+    public static void forgetBlocks(ServerLevel level, Collection<BlockPos> positions) {
+        Map<BlockPos, Integer> levels = BLOCK_LEVELS.get(level);
         if (levels == null || levels.isEmpty()) {
             return;
         }
         for (BlockPos pos : positions) {
             levels.remove(pos);
         }
-        removeIfEmpty(CHEST_LEVELS, level, levels);
+        removeIfEmpty(BLOCK_LEVELS, level, levels);
     }
 
     /** Forgets creature escalation when the creature dies. */
@@ -194,14 +194,14 @@ public final class SiegeEscalation {
     }
 
     public static void clear() {
-        CHEST_LEVELS.clear();
+        BLOCK_LEVELS.clear();
         ENTITY_LEVELS.clear();
         PENDING.clear();
         EXPLODED.clear();
     }
 
-    private static int currentChestLevel(ServerLevel level, BlockPos pos) {
-        Map<BlockPos, Integer> levels = CHEST_LEVELS.get(level);
+    private static int currentBlockLevel(ServerLevel level, BlockPos pos) {
+        Map<BlockPos, Integer> levels = BLOCK_LEVELS.get(level);
         if (levels == null) {
             return 0;
         }
@@ -209,10 +209,10 @@ public final class SiegeEscalation {
         if (stored == null) {
             return 0;
         }
-        if (!TargetRules.isLootContainer(level, pos, level.getBlockState(pos))) {
-            // The chest was destroyed / looted while no targeting creeper was pending.
+        if (!TargetRules.isSiegeTarget(level, pos, level.getBlockState(pos))) {
+            // The target block was destroyed or is no longer a target while nothing was pending.
             levels.remove(pos);
-            removeIfEmpty(CHEST_LEVELS, level, levels);
+            removeIfEmpty(BLOCK_LEVELS, level, levels);
             return 0;
         }
         return clampLevel(levels, pos, stored, maxLevel());
