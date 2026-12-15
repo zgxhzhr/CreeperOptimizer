@@ -39,19 +39,21 @@ public final class CreeperGoals {
         // Replace vanilla SwellGoal with a variant that walks closer to hunted non-player targets
         // while the fuse burns. Player targets keep exact vanilla behaviour.
         creeper.goalSelector.removeAllGoals(goal -> goal instanceof SwellGoal);
+
+        // Goal priority order (lower number wins):
+        //   0 = flee from a priming squadmate (block sieges / player-aggro exceptions apply)
+        //   1 = block target goal (containers/chests highest; added before the swell goal so an
+        //       immediate scan on the first eligible tick wins over close-range creature ignition)
+        //   2 = swell goal (player behaviour / creature hunting when no block target is active)
+        //   3 = creature hunt goal (chase / blocked-route fuse when no block target is active)
+        //   4 = vanilla MeleeAttackGoal
+        creeper.goalSelector.addGoal(1, new CreeperBlockTargetGoal(creeper));
         creeper.goalSelector.addGoal(2, new CreeperSwellGoal(creeper));
+        creeper.goalSelector.addGoal(0, new FleePrimingCreeperGoal(creeper));
 
-        // Priority 1: override movement (including the block goal at 3 and the swell goal at 2)
-        // while a nearby squadmate is about to explode.
-        creeper.goalSelector.addGoal(1, new FleePrimingCreeperGoal(creeper));
-
-        // Priority 3: below vanilla SwellGoal (2), so the creeper still stops and explodes when the
-        // player gets close / the fuse is lit. Above MeleeAttackGoal (4) and random stroll (5),
-        // so block sabotage takes precedence over chasing entities across the map.
-        creeper.goalSelector.addGoal(3, new CreeperBlockTargetGoal(creeper));
-        // Priority 3 (after the block goal): creature targets behind walls get chased and detonated
-        // against the obstacle when the path is blocked. Close-range fusing is handled by the
-        // swell goal above.
+        // Priority 3: creature targets behind walls get chased and detonated against the obstacle
+        // when the path is blocked. A running block goal (priority 1) can always replace it, and
+        // the swell goal (priority 2) takes over at close range when no block target is active.
         creeper.goalSelector.addGoal(3, new CreeperEntityHuntGoal(creeper));
 
         // Priority 3 on the target selector: vanilla player target (1) and HurtByTarget (2) win.

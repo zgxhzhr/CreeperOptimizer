@@ -46,8 +46,9 @@ public final class CreeperBlockTargetGoal extends Goal {
     public CreeperBlockTargetGoal(Creeper creeper) {
         this.creeper = creeper;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
-        // Stagger the first scan so a large group does not scan on the exact same tick.
-        this.scanCooldown = 5 + creeper.getRandom().nextInt(20);
+        // Scan immediately on the first eligible tick. Delaying this scan used to let the swell
+        // goal ignite at a nearby creature before a nearby chest had even been looked for.
+        this.scanCooldown = 0;
     }
 
     @Override
@@ -218,6 +219,7 @@ public final class CreeperBlockTargetGoal extends Goal {
         this.detonating = true;
         this.creeper.getNavigation().stop();
         SiegeEscalation.prepareBlock(this.creeper, pos);
+        CreeperActions.markBlockSiegePrime(this.creeper);
         this.creeper.ignite();
     }
 
@@ -228,6 +230,7 @@ public final class CreeperBlockTargetGoal extends Goal {
             if (this.target != null) {
                 SiegeEscalation.prepareBlock(this.creeper, this.target);
             }
+            CreeperActions.markBlockSiegePrime(this.creeper);
             // Prime the fuse instead of exploding silently on the spot. The creeper hisses and
             // swells for the vanilla fuse duration, which also lets nearby squadmates flee.
             this.creeper.ignite();

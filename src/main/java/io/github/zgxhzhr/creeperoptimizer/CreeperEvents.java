@@ -50,6 +50,22 @@ public final class CreeperEvents {
         if (!creeper.isAlive() || creeper.isRemoved() || !(creeper.level() instanceof ServerLevel level)) {
             return;
         }
+        if (CreeperActions.isOtherCreeperExplosion(event.getSource(), creeper)) {
+            Entity direct = event.getSource().getDirectEntity();
+            Entity indirect = event.getSource().getEntity();
+            Creeper sourceCreeper = direct instanceof Creeper directCreeper
+                    ? directCreeper
+                    : (indirect instanceof Creeper indirectCreeper ? indirectCreeper : null);
+            if (sourceCreeper != null && CreeperActions.isBlockSiegePrime(sourceCreeper)) {
+                // Non-creature (block) sieges: escalated blast radii grow large, so protect
+                // squadmates that could not escape in time. The cap keeps the damage below both
+                // the chain-reaction threshold and a creeper's health.
+                double reduction = Config.NON_CREATURE_EXPLOSION_DAMAGE_REDUCTION.get();
+                double reduced = event.getAmount() * (1.0D - reduction);
+                reduced = Math.min(reduced, Config.NON_CREATURE_EXPLOSION_MAX_DAMAGE.get());
+                event.setAmount((float) Math.max(0.0D, reduced));
+            }
+        }
         float threshold = Config.CHAIN_REACTION_THRESHOLD.get().floatValue();
         if (!(event.getAmount() > threshold)) {
             return;

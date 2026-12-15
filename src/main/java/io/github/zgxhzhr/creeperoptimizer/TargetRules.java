@@ -28,6 +28,7 @@ public final class TargetRules {
     private final BlockRule redstoneBlocks;
     private final BlockRule farmlandBlocks;
     private final BlockRule workstationBlocks;
+    private final BlockRule bedBlocks;
     private final BlockRule extraBlocks;
     private final EntityRule targetEntities;
     private final boolean containersEnabled;
@@ -41,6 +42,7 @@ public final class TargetRules {
         this.redstoneBlocks = snapshot.redstoneEnabled ? BlockRule.compile(snapshot.redstoneBlocks) : BlockRule.empty();
         this.farmlandBlocks = snapshot.farmlandEnabled ? BlockRule.compile(snapshot.farmlandBlocks) : BlockRule.empty();
         this.workstationBlocks = snapshot.workstationsEnabled ? BlockRule.compile(snapshot.workstationBlocks) : BlockRule.empty();
+        this.bedBlocks = snapshot.bedsEnabled ? BlockRule.compile(snapshot.bedBlocks) : BlockRule.empty();
         this.extraBlocks = snapshot.extraBlocksEnabled ? BlockRule.compile(snapshot.extraBlocks) : BlockRule.empty();
 
         List<String> entityEntries = new ArrayList<>();
@@ -90,6 +92,7 @@ public final class TargetRules {
                 || !this.redstoneBlocks.isEmpty()
                 || !this.farmlandBlocks.isEmpty()
                 || !this.workstationBlocks.isEmpty()
+                || !this.bedBlocks.isEmpty()
                 || !this.extraBlocks.isEmpty();
     }
 
@@ -134,6 +137,7 @@ public final class TargetRules {
                 || (!this.redstoneBlocks.isEmpty() && this.redstoneBlocks.matches(state))
                 || (!this.farmlandBlocks.isEmpty() && this.farmlandBlocks.matches(state))
                 || (!this.workstationBlocks.isEmpty() && this.workstationBlocks.matches(state))
+                || (!this.bedBlocks.isEmpty() && this.bedBlocks.matches(state))
                 || (!this.extraBlocks.isEmpty() && this.extraBlocks.matches(state));
     }
 
@@ -165,6 +169,7 @@ public final class TargetRules {
             boolean redstoneEnabled,
             boolean farmlandEnabled,
             boolean workstationsEnabled,
+            boolean bedsEnabled,
             boolean extraBlocksEnabled,
             List<? extends String> containerBlocks,
             List<? extends String> altarBlocks,
@@ -172,6 +177,7 @@ public final class TargetRules {
             List<? extends String> redstoneBlocks,
             List<? extends String> farmlandBlocks,
             List<? extends String> workstationBlocks,
+            List<? extends String> bedBlocks,
             List<? extends String> extraBlocks,
             boolean entityTargetsEnabled,
             boolean villagersEnabled,
@@ -189,6 +195,7 @@ public final class TargetRules {
                     Config.REDSTONE_ENABLED.get(),
                     Config.FARMLAND_ENABLED.get(),
                     Config.WORKSTATIONS_ENABLED.get(),
+                    Config.BEDS_ENABLED.get(),
                     Config.EXTRA_BLOCKS_ENABLED.get(),
                     Config.CONTAINER_BLOCKS.get(),
                     Config.ALTAR_BLOCKS.get(),
@@ -196,6 +203,7 @@ public final class TargetRules {
                     Config.REDSTONE_BLOCKS.get(),
                     Config.FARMLAND_BLOCKS.get(),
                     Config.WORKSTATION_BLOCKS.get(),
+                    Config.BED_BLOCKS.get(),
                     Config.EXTRA_BLOCKS.get(),
                     Config.ENTITY_TARGETS_ENABLED.get(),
                     Config.VILLAGERS_ENABLED.get(),

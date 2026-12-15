@@ -1,6 +1,6 @@
 # Creeper Optimizer（苦力怕优化）
 
-面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破所有箱子/容器与建筑目标、隔墙锁定生物并在路线被堵死时原地开洞；对**每个目标**独立累积围猎等级，爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。
+面向 **Minecraft 1.21.1 / NeoForge** 的苦力怕战术增强模组。苦力怕不再只是慢吞吞地追着玩家跑：它们会连锁引爆、远距离索敌、主动爆破所有箱子/容器与建筑目标（含耕地、村民工作方块、床）、隔墙锁定生物并在路线被堵死时原地开洞；对**每个目标**独立累积围猎等级，爆炸威力逐级递增，目标被摧毁/击杀后恢复原威力。
 
 - **许可证**：MPL-2.0（Mozilla Public License 2.0）
 - **包名**：`io.github.zgxhzhr.creeperoptimizer`
@@ -8,7 +8,7 @@
 - **当前版本**：1.0.0（尚未正式发布，仓库不提供 Release）
 - **环境**：Minecraft 1.21.1，NeoForge 21.1.80+，Java 21（纯服务端逻辑，装服务端即可生效，客户端可不装）
 
-> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of all containers/chests, altars, tech machines, redstone, farmland and villager workstations, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (every target's explosion radius rises each time it survives an attack and resets when it is destroyed / killed) and squad fleeing when a nearby creeper is priming (unless a player is being attacked). Everything is controlled by `config/creeperoptimizer-common.toml`.
+> English summary: A server-side NeoForge 1.21.1 mod that upgrades creepers with chain detonations, long-range prioritised sabotage of all containers/chests, altars, tech machines, redstone, farmland, villager workstations and beds, wall-piercing creature hunts, blocked-route demolition, per-target siege escalation (every target's explosion radius rises each time it survives an attack and resets when it is destroyed / killed), squad fleeing for block sieges with ally blast protection, and no-flee / sympathetic chain detonations when hunting creatures. Everything is controlled by `config/creeperoptimizer-common.toml`.
 
 ## 功能
 
@@ -30,9 +30,9 @@
 
 苦力怕会周期性搜索周围的目标方块，寻路接近后点燃引信（原版 30 tick 引信）。
 
-- **优先级**：`prefer_special_containers = true`（默认）时，**所有箱子 / 容器**优先于其它一切方块与生物目标，即使容器更远；否则所有目标按距离最近选择。
+- **优先级**：`prefer_special_containers = true`（默认）时，**所有箱子 / 容器**优先于其它一切方块与生物目标，即使容器更远；否则所有目标按距离最近选择。方块目标（箱子最高）的 AI 优先级为 1，高于近身膨胀/生物自爆（2）与生物追猎（3）：附近有箱子时苦力怕会先去炸箱子，不会被村民/魔像的自爆抢走。
 - **所有箱子 / 容器**（`containers_enabled = true` 默认）：不再区分战利品箱子、玩家放置或自然生成的普通箱子，只要方块匹配 `container_blocks` 就会被当作优先目标。默认列表：`minecraft:chest`、`minecraft:trapped_chest`、`minecraft:barrel`、`#c:chests`、`#c:barrels`、`#minecraft:shulker_boxes`（涵盖原版箱子、陷阱箱、木桶、潜影盒与带常见标签的模组箱子/木桶）。另外，任意方块实体为 `RandomizableContainerBlockEntity` 且带非空战利品表的容器（包括未打标签的模组容器）也会被识别为优先目标。
-- **其它方块目标**：法阵/祭坛、科技模组机器、红石元件、**耕地**、**村民的工作方块**、额外自定义方块，各类可分别开关，默认全部启用。
+- **其它方块目标**：法阵/祭坛、科技模组机器、红石元件、**耕地**、**村民的工作方块**、**床**、额外自定义方块，各类可分别开关，默认全部启用。
 - **目标失效**（被其它苦力怕炸掉、被玩家挖掉等）会自动重新搜索。
 
 **路线被阻塞时的行为**：
@@ -56,12 +56,16 @@
 
 > 例：墙后的目标（箱子、工作方块、机器、红石、村民……）让第 1 只苦力怕在墙外引信引爆但没伤到目标 → 目标等级 +1；第 2 只苦力怕带着 +1 级爆炸半径来炸，若仍未毁则继续 +2、+3……直到目标被摧毁后清零。
 
-### 4. 同伴自爆时远离（攻击玩家时例外）
+### 4. 同伴自爆时远离（攻击玩家 / 追猎生物时例外）
 
 - 当附近（`flee_radius`，默认 8 格）有苦力怕正在自爆（引信已点燃或开始膨胀）时，其它苦力怕会以 1.25 倍移速往反方向逃跑；跑出约 1.5 倍半径或威胁消失后恢复正常行为。
 - 例外（`ignore_when_attacking_player = true`，默认）：
   - 正在自爆的苦力怕如果**正在攻击玩家**（目标是玩家，或最近 100 tick 内伤害过玩家），其它苦力怕**不会**远离它；
   - 正在攻击玩家的苦力怕自己也**不会**因为同伴自爆而逃跑。
+- 例外（`flee_from_creature_hunts = false`，默认）：
+  - **追猎生物时不逃逸**：如果正在自爆的苦力怕是在追猎生物（`CreeperSwellGoal` / `CreeperEntityHuntGoal` 点燃的引信），其它苦力怕不会远离它；正在追猎生物的苦力怕自己也不会因为同伴自爆而逃跑。
+  - 它们会继续逼近并**殉爆**（连锁引爆）：贴得够近的同伴被生物围猎爆炸命中超过连锁阈值后会瞬间殉爆，叠加爆炸威力。
+- 非生物目标（方块围猎）爆炸时，同伴仍会逃跑；但如果威力提升后来不及逃出，`[ally_protection]` 会对其它苦力怕提供高幅减伤并封顶单次伤害，避免误杀或误连锁。
 - 对玩家目标的自爆保持原版行为：3 格内停下并膨胀。
 
 ### 5. 实体追猎：隔墙锁定 + 阻塞引爆 + 围攻升级
@@ -119,6 +123,7 @@
 | `redstone_enabled` | `true` | 是否炸红石元件 |
 | `farmland_enabled` | `true` | 是否炸毁耕地（见 `farmland_blocks`） |
 | `workstations_enabled` | `true` | 是否炸毁村民的工作方块（见 `workstation_blocks`） |
+| `beds_enabled` | `true` | 是否炸毁床（见 `bed_blocks`） |
 | `extra_blocks_enabled` | `true` | 是否启用 `extra_blocks` |
 | `search_radius` | `48` | 横向搜索半径（格，1–128；按已加载区块扫描） |
 | `search_vertical_range` | `24` | 纵向搜索范围（脚下 ±N 格，0–64） |
@@ -132,6 +137,7 @@
 | `redstone_blocks` | 见下 | 红石元件列表 |
 | `farmland_blocks` | 见下 | 耕地列表 |
 | `workstation_blocks` | 见下 | 村民工作方块列表 |
+| `bed_blocks` | 见下 | 床列表 |
 | `extra_blocks` | `[]` | 额外自定义方块目标 |
 
 #### `[entity_targets]`
@@ -162,6 +168,14 @@
 | `flee_enabled` | `true` | 同伴自爆时其它苦力怕是否远离 |
 | `flee_radius` | `8.0` | 发现自爆同伴并开始逃跑的半径（2.0–32.0） |
 | `ignore_when_attacking_player` | `true` | 正在攻击玩家时是否豁免逃跑（双方都适用） |
+| `flee_from_creature_hunts` | `false` | 是否对“生物追猎自爆”也逃跑；`false` 时不逃逸并殉爆 |
+
+#### `[ally_protection]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `non_creature_explosion_damage_reduction` | `0.9` | 非生物目标（方块围猎）爆炸对其它苦力怕的伤害减免比例（0–1） |
+| `non_creature_explosion_max_damage` | `4.0` | 减免后其它苦力怕单次受到的非生物目标爆炸伤害上限（点；低于 10 连锁阈值和 20 生命值） |
 
 ### 默认内置列表摘要
 
@@ -175,6 +189,7 @@
 - **`redstone_blocks`**：红石线/火把/中继器/比较器/红石块/红石灯/观察者/活塞/发射器/投掷器/漏斗/拉杆/阳光探测器/标靶/绊线钩/绊线/音符盒/幽匿感测体/校准幽匿感测体/陷阱箱，以及 `#minecraft:buttons`、`#minecraft:pressure_plates`。
 - **`farmland_blocks`**：`minecraft:farmland`、`*:farmland`（默认包含原版耕地及名字以 `farmland` 结尾的模组耕地）。
 - **`workstation_blocks`**：全部原版村民工作站点——`minecraft:composter`（堆肥桶/农民）、`minecraft:barrel`（木桶/渔夫）、`minecraft:smoker`（烟熏炉/屠夫）、`minecraft:blast_furnace`（高炉/盔甲匠）、`minecraft:cartography_table`（制图台/制图师）、`minecraft:fletching_table`（制箭台/制箭师）、`minecraft:grindstone`（砂轮/武器匠）、`minecraft:lectern`（讲台/图书管理员）、`minecraft:loom`（织布机/牧羊人）、`minecraft:smithing_table`（锻造台/工具匠）、`minecraft:stonecutter`（切石机/石匠）、`minecraft:brewing_stand`（酿造台/牧师）、`#minecraft:cauldrons`（炼药锅/皮匠），以及 `minecraft:barrel` 同时也是容器列表成员。
+- **`bed_blocks`**：`#minecraft:beds`（所有颜色的床与加入该标签的模组床）。
 - **实体**：`minecraft:villager`、`minecraft:iron_golem`、`*:copper_golem`（1.21.1 原版没有铜傀儡，通配符兼容添加铜傀儡的模组）。
 
 > 注意：不存在的 ID 和标签只是永不匹配，不会报错。默认通配规则（如 `*:*altar*`、`*:*_factory`）可能匹配到整合包里名字带 altar/factory/machine 的装饰性或结构方块；如果误伤，把对应通配项删掉，改成明确的 ID 列表即可。

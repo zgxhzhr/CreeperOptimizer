@@ -67,6 +67,7 @@ public final class CreeperSwellGoal extends Goal {
             if (TargetRules.current().isTargetEntity(living.getType())) {
                 SiegeEscalation.prepareEntity(this.creeper, living);
             }
+            CreeperActions.markCreatureHuntPrime(this.creeper);
             this.chasing = true;
             this.creeper.ignite();
         }

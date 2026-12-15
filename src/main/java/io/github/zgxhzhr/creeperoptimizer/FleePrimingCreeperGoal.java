@@ -20,6 +20,12 @@ import net.minecraft.world.phys.Vec3;
  * <p>Exception: creepers that are attacking a player are exempt, and a priming creeper that is
  * attacking a player is ignored as a threat. This keeps the pack pressing on the player while a
  * sabotage explosion (chest / obstacle / machine) makes squadmates clear the blast radius.</p>
+ *
+ * <p>Creature hunts are another exception (default): creepers that are hunting a creature do not
+ * run from a squadmate's creature-hunt fuse, and a priming creature hunter is ignored as a threat.
+ * They stay close and chain-detonate (sympathetic detonation) to stack damage on the target. For
+ * non-creature (block) sieges, blast damage to nearby creepers is reduced in
+ * {@code CreeperEvents} so big escalated explosions do not kill squadmates that fail to escape.</p>
  */
 public final class FleePrimingCreeperGoal extends Goal {
     private static final int SCAN_INTERVAL_TICKS = 5;
@@ -54,6 +60,9 @@ public final class FleePrimingCreeperGoal extends Goal {
         if (ignorePlayerAggro && PlayerAggroTracker.isAggroOnPlayer(this.creeper)) {
             return false;
         }
+        if (!Config.FLEE_FROM_CREATURE_HUNTS.get() && CreeperActions.isHuntingCreature(this.creeper)) {
+            return false;
+        }
         double radius = Config.FLEE_RADIUS.get();
         if (this.threat != null && this.isValidThreat(this.threat, level, ignorePlayerAggro, radius)) {
             return true;
@@ -81,6 +90,9 @@ public final class FleePrimingCreeperGoal extends Goal {
         }
         boolean ignorePlayerAggro = Config.IGNORE_WHEN_ATTACKING_PLAYER.get();
         if (ignorePlayerAggro && PlayerAggroTracker.isAggroOnPlayer(this.creeper)) {
+            return false;
+        }
+        if (!Config.FLEE_FROM_CREATURE_HUNTS.get() && CreeperActions.isHuntingCreature(this.creeper)) {
             return false;
         }
         // Hysteresis: start fleeing inside flee_radius, stop once well outside 1.5x that radius.
@@ -126,6 +138,7 @@ public final class FleePrimingCreeperGoal extends Goal {
                 && other.level() == level
                 && CreeperActions.isPriming(other)
                 && !(ignorePlayerAggro && PlayerAggroTracker.isAggroOnPlayer(other))
+                && !(!Config.FLEE_FROM_CREATURE_HUNTS.get() && CreeperActions.isCreatureHuntPrime(other))
                 && this.creeper.distanceToSqr(other) <= maxDistance * maxDistance;
     }
 
@@ -139,7 +152,8 @@ public final class FleePrimingCreeperGoal extends Goal {
                 candidate -> candidate != this.creeper
                         && candidate.isAlive()
                         && CreeperActions.isPriming(candidate)
-                        && !(ignorePlayerAggro && PlayerAggroTracker.isAggroOnPlayer(candidate)))) {
+                        && !(ignorePlayerAggro && PlayerAggroTracker.isAggroOnPlayer(candidate))
+                        && !(!Config.FLEE_FROM_CREATURE_HUNTS.get() && CreeperActions.isCreatureHuntPrime(candidate)))) {
             double distSqr = this.creeper.distanceToSqr(other);
             if (distSqr <= bestDistSqr) {
                 bestDistSqr = distSqr;

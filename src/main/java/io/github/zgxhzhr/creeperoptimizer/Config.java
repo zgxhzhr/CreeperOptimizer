@@ -175,6 +175,10 @@ public final class Config {
             "#minecraft:cauldrons"
     );
 
+    private static final List<String> DEFAULT_BED_BLOCKS = List.of(
+            "#minecraft:beds"
+    );
+
     private static final List<String> DEFAULT_VILLAGER_ENTITIES = List.of(
             "minecraft:villager"
     );
@@ -201,6 +205,7 @@ public final class Config {
     public static final ModConfigSpec.BooleanValue REDSTONE_ENABLED;
     public static final ModConfigSpec.BooleanValue FARMLAND_ENABLED;
     public static final ModConfigSpec.BooleanValue WORKSTATIONS_ENABLED;
+    public static final ModConfigSpec.BooleanValue BEDS_ENABLED;
     public static final ModConfigSpec.BooleanValue EXTRA_BLOCKS_ENABLED;
     public static final ModConfigSpec.IntValue SEARCH_RADIUS;
     public static final ModConfigSpec.IntValue SEARCH_VERTICAL_RANGE;
@@ -214,6 +219,7 @@ public final class Config {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REDSTONE_BLOCKS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> FARMLAND_BLOCKS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> WORKSTATION_BLOCKS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BED_BLOCKS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> EXTRA_BLOCKS;
 
     // [entity_targets]
@@ -235,6 +241,11 @@ public final class Config {
     public static final ModConfigSpec.BooleanValue FLEE_ENABLED;
     public static final ModConfigSpec.DoubleValue FLEE_RADIUS;
     public static final ModConfigSpec.BooleanValue IGNORE_WHEN_ATTACKING_PLAYER;
+    public static final ModConfigSpec.BooleanValue FLEE_FROM_CREATURE_HUNTS;
+
+    // [ally_protection]
+    public static final ModConfigSpec.DoubleValue NON_CREATURE_EXPLOSION_DAMAGE_REDUCTION;
+    public static final ModConfigSpec.DoubleValue NON_CREATURE_EXPLOSION_MAX_DAMAGE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -279,6 +290,9 @@ public final class Config {
         WORKSTATIONS_ENABLED = builder
                 .comment("是否炸毁村民的工作方块（见 workstation_blocks）。")
                 .define("workstations_enabled", true);
+        BEDS_ENABLED = builder
+                .comment("是否炸毁床（见 bed_blocks）。")
+                .define("beds_enabled", true);
         EXTRA_BLOCKS_ENABLED = builder
                 .comment("是否启用 extra_blocks 里的自定义方块目标。")
                 .define("extra_blocks_enabled", true);
@@ -318,6 +332,9 @@ public final class Config {
         WORKSTATION_BLOCKS = builder
                 .comment("村民工作方块列表。支持方块 ID、#标签 和 * 通配符；默认包含全部原版村民工作站点。")
                 .defineList("workstation_blocks", DEFAULT_WORKSTATION_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
+        BED_BLOCKS = builder
+                .comment("床列表。支持方块 ID、#标签 和 * 通配符；默认 #minecraft:beds（所有颜色的床与加入该标签的模组床）。")
+                .defineList("bed_blocks", DEFAULT_BED_BLOCKS, Config::newBlockEntry, Config::isValidListEntry);
         EXTRA_BLOCKS = builder
                 .comment("额外的自定义方块目标。支持方块 ID、#标签 和 * 通配符。")
                 .defineList("extra_blocks", List.of(), Config::newBlockEntry, Config::isValidListEntry);
@@ -372,6 +389,18 @@ public final class Config {
         IGNORE_WHEN_ATTACKING_PLAYER = builder
                 .comment("正在攻击玩家的苦力怕不会逃离；正在自爆的苦力怕若正在攻击玩家，其它苦力怕也不会远离它。")
                 .define("ignore_when_attacking_player", true);
+        FLEE_FROM_CREATURE_HUNTS = builder
+                .comment("false（默认）：追杀生物时苦力怕不逃逸——正在自爆的苦力怕若是在追猎生物，同伴不会远离它；正在追猎生物的苦力怕也不会因为同伴自爆而逃跑，会继续逼近并殉爆（连锁引爆）堆叠威力。true：生物追猎也按普通自爆处理，同伴远离。")
+                .define("flee_from_creature_hunts", false);
+        builder.pop();
+
+        builder.push("ally_protection");
+        NON_CREATURE_EXPLOSION_DAMAGE_REDUCTION = builder
+                .comment("非生物目标（箱子/容器、法阵、机器、红石、耕地、工作方块等方块目标）的苦力怕爆炸，对附近其它苦力怕的爆炸伤害减免比例（0.0-1.0）。默认 0.9 = 减免 90%，避免围猎升级后威力变大时同伴逃不出去被误伤/连锁。")
+                .defineInRange("non_creature_explosion_damage_reduction", 0.9D, 0.0D, 1.0D);
+        NON_CREATURE_EXPLOSION_MAX_DAMAGE = builder
+                .comment("上述减免后，其它苦力怕单次受到的非生物目标爆炸伤害上限（点）。默认 4.0，低于 10 点连锁阈值和 20 点生命值，即使高等级/高压爆炸也不会误杀或引发殉爆；设为 0 表示伤害上限为 0。")
+                .defineInRange("non_creature_explosion_max_damage", 4.0D, 0.0D, 100.0D);
         builder.pop();
 
         SPEC = builder.build();

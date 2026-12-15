@@ -5,16 +5,20 @@
  */
 package io.github.zgxhzhr.creeperoptimizer;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -27,6 +31,10 @@ public final class CreeperActions {
      * chain reactions safe: nested explosions never mutate entity lists that are being iterated.
      */
     private static final Map<ServerLevel, Set<Integer>> PENDING_DETONATIONS = new IdentityHashMap<>();
+    /** Creepers whose committed fuse is a creature hunt (no squad fleeing, allies may chain). */
+    private static final Set<Creeper> CREATURE_HUNT_PRIMES = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Creepers whose committed fuse is a block siege (allies flee and get blast damage reduction). */
+    private static final Set<Creeper> BLOCK_SIEGE_PRIMES = Collections.newSetFromMap(new WeakHashMap<>());
 
     private CreeperActions() {
     }
@@ -43,6 +51,35 @@ public final class CreeperActions {
     public static boolean inSpawnGrace(Creeper creeper) {
         int graceTicks = Config.SPAWN_GRACE_TICKS.get();
         return graceTicks > 0 && creeper.tickCount < graceTicks;
+    }
+
+    /** Marks this creeper's committed fuse as a creature hunt. */
+    public static void markCreatureHuntPrime(Creeper creeper) {
+        CREATURE_HUNT_PRIMES.add(creeper);
+        BLOCK_SIEGE_PRIMES.remove(creeper);
+    }
+
+    /** Marks this creeper's committed fuse as a block (non-creature target) siege. */
+    public static void markBlockSiegePrime(Creeper creeper) {
+        BLOCK_SIEGE_PRIMES.add(creeper);
+        CREATURE_HUNT_PRIMES.remove(creeper);
+    }
+
+    public static boolean isCreatureHuntPrime(Creeper creeper) {
+        return CREATURE_HUNT_PRIMES.contains(creeper);
+    }
+
+    public static boolean isBlockSiegePrime(Creeper creeper) {
+        return BLOCK_SIEGE_PRIMES.contains(creeper);
+    }
+
+    /** True while this creeper's current target is a non-player living creature. */
+    public static boolean isHuntingCreature(Creeper creeper) {
+        LivingEntity target = creeper.getTarget();
+        return target != null
+                && !(target instanceof Player)
+                && target.isAlive()
+                && target.level() == creeper.level();
     }
 
     /**
@@ -97,5 +134,7 @@ public final class CreeperActions {
 
     public static void clear() {
         PENDING_DETONATIONS.clear();
+        CREATURE_HUNT_PRIMES.clear();
+        BLOCK_SIEGE_PRIMES.clear();
     }
 }

@@ -195,6 +195,7 @@ public final class CreeperEntityHuntGoal extends Goal {
             if (this.target != null && TargetRules.current().isTargetEntity(this.target.getType())) {
                 SiegeEscalation.prepareEntity(this.creeper, this.target);
             }
+            CreeperActions.markCreatureHuntPrime(this.creeper);
             // Prime the fuse instead of exploding silently on the spot.
             this.creeper.ignite();
         } else {
